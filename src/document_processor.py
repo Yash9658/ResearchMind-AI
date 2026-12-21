@@ -11,7 +11,6 @@ from src.config import (
     CHROMA_PERSIST_DIR,
     CHUNK_OVERLAP,
     CHUNK_SIZE,
-    OPENAI_EMBEDDING_MODEL,
     RETRIEVAL_TOP_K,
 )
 from src.multimodal_loader import MultiFormatDocumentLoader, compute_sha256, sanitize_filename
@@ -76,9 +75,9 @@ class IngestionService:
 
     def _get_embeddings(self):
         if self._embedding_function is None:
-            from langchain_openai import OpenAIEmbeddings
+            from src.chains.llm import get_embeddings
 
-            self._embedding_function = OpenAIEmbeddings(model=OPENAI_EMBEDDING_MODEL)
+            self._embedding_function = get_embeddings()
         return self._embedding_function
 
     def get_vector_store(self):

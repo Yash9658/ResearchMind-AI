@@ -50,10 +50,18 @@ def render_sidebar(document_loader):
             st.caption("Upload documents and ask grounded questions using a bounded LangGraph RAG workflow.")
             st.link_button("Open FastAPI Swagger Docs", "https://researchmind-ai-api.onrender.com/docs", use_container_width=True)
 
-        if os.getenv("OPENAI_API_KEY"):
-            st.success("OpenAI API key configured")
+        from src.chains.llm import get_active_model_name, get_active_provider_or_none
+
+        provider = get_active_provider_or_none()
+        if provider == "gemini":
+            st.success(f"Gemini free tier active (`{get_active_model_name(provider)}`)")
+        elif provider == "openai":
+            st.success(f"OpenAI active (`{get_active_model_name(provider)}`)")
         else:
-            st.warning("OpenAI API key not set — add `OPENAI_API_KEY` in `.env` or Streamlit Secrets to run live Q&A.")
+            st.warning(
+                "No LLM API key set — add a free `GOOGLE_API_KEY` (Google AI Studio) "
+                "or `OPENAI_API_KEY` in `.env` or Streamlit Secrets to run live Q&A."
+            )
 
         if os.getenv("TAVILY_API_KEY"):
             st.info("Tavily web fallback enabled")

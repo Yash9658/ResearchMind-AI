@@ -61,7 +61,7 @@ flowchart LR
 - **Decoupled core (`rag_workflow.py`, `document_processor.py`):** `RAGPipeline` and `IngestionService` have zero Streamlit dependency, allowing reuse across FastAPI, Streamlit, the evaluation CLI, and Pytest with injected fakes.
 - **Bounded self-correction:** Enforces `MAX_GENERATION_RETRIES` (default `2`, i.e. 1 initial draft + 2 retries max) and `MAX_WEB_SEARCHES` (default `1`), eliminating infinite hallucination and web-search loops.
 - **Dedicated `verify_answer` node:** Grounding (`DocumentRelevance`) and question-coverage (`QuestionRelevance`) evaluations return directly from a LangGraph node rather than mutating state inside a conditional edge, ensuring scores persist in `GraphState`.
-- **Lazy LLM initialization (`chains/llm.py`):** All chains use a `@lru_cache` factory (`get_chat_llm()`), so modules and CI tests import and run cleanly without `OPENAI_API_KEY`.
+- **Multi-provider free-tier LLM factory (`src/chains/llm.py`):** Supports **Google Gemini free tier** (`gemini-2.5-flash` + `models/gemini-embedding-001`, no card required) and **OpenAI** (`gpt-4o-mini` + `text-embedding-3-small`) via `LLM_PROVIDER=auto|gemini|openai`, with lazy `@lru_cache` init so modules and CI tests run without any API key.
 - **Content-addressed ingestion:** Computes SHA-256 digests (`compute_sha256()`) to skip re-embedding duplicate uploads across restarts, sanitizes upload filenames (`sanitize_filename()`) against path traversal, enforces `MAX_UPLOAD_MB`, and preserves per-document metadata using `split_documents()`.
 - **Lean Excel & container support:** Parses `.xlsx` via `openpyxl` instead of bundling PyTorch/OCR (`unstructured[local-inference]`). Runs inside a non-root `python:3.12-slim` image with Docker volume persistence.
 - **Safe web fallback:** Missing `TAVILY_API_KEY` or Tavily errors log a warning and degrade gracefully instead of crashing queries.
@@ -115,7 +115,8 @@ curl -N -X POST http://localhost:8000/query/stream \
 
 ```bash
 cp .env.example .env
-# Add OPENAI_API_KEY (and optionally TAVILY_API_KEY / LANGCHAIN_API_KEY) to .env
+# Add a FREE GOOGLE_API_KEY (from https://aistudio.google.com/apikey)
+# OR an OPENAI_API_KEY (plus optional TAVILY_API_KEY) to .env
 
 docker compose up --build
 ```
@@ -174,8 +175,8 @@ Metrics reported: **mean keyword recall**, **expected route accuracy**, **ground
 No synthetic or unverified scores are checked into this repo. To generate live benchmark numbers with your own key:
 
 ```bash
-export OPENAI_API_KEY=...
-export TAVILY_API_KEY=...   # optional, enables web_fallback questions
+export GOOGLE_API_KEY=...   # free tier from Google AI Studio (or OPENAI_API_KEY)
+export TAVILY_API_KEY=...   # optional, free tier enables web_fallback questions
 python eval/run_eval.py
 ```
 

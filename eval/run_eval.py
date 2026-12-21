@@ -152,9 +152,17 @@ def main() -> int:
     parser.add_argument("--limit", type=int, default=0, help="Evaluate only the first N questions (0 = all).")
     args = parser.parse_args()
 
-    if not os.getenv("OPENAI_API_KEY"):
-        print("ERROR: OPENAI_API_KEY is required to run live evaluation. No metrics were generated.", file=sys.stderr)
+    from src.chains.llm import get_active_provider_or_none
+
+    provider = get_active_provider_or_none()
+    if provider is None:
+        print(
+            "ERROR: GOOGLE_API_KEY (free tier) or OPENAI_API_KEY is required to run live evaluation. "
+            "No metrics were generated.",
+            file=sys.stderr,
+        )
         return 1
+    print(f"Running live evaluation with provider: {provider}")
 
     from src.chains.generate_answer import get_generate_chain
     from src.document_processor import IngestionService
