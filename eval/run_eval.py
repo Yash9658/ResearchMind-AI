@@ -156,9 +156,9 @@ def main() -> int:
         print("ERROR: OPENAI_API_KEY is required to run live evaluation. No metrics were generated.", file=sys.stderr)
         return 1
 
-    from chains.generate_answer import get_generate_chain
-    from document_processor import IngestionService
-    from rag_workflow import RAGPipeline
+    from src.chains.generate_answer import get_generate_chain
+    from src.document_processor import IngestionService
+    from src.rag_workflow import RAGPipeline
 
     dataset = json.loads(Path(args.dataset).read_text(encoding="utf-8"))
     if args.limit > 0:

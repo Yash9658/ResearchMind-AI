@@ -17,19 +17,20 @@ This implementation shows practical patterns for building RAG applications with
 LangGraph, including state management, conditional routing, and error handling.
 Good for understanding how LangGraph works with RAG systems.
 """
+import os
 import streamlit as st
 
 # Local imports
-from config import QUESTION_PLACEHOLDER
-from utils import clear_chroma_db, initialize_session_state
-from ui_components import (
+from src.config import QUESTION_PLACEHOLDER
+from src.utils import clear_chroma_db, initialize_session_state
+from src.ui_components import (
     setup_page_config, render_header, render_sidebar, 
     render_upload_section, render_upload_placeholder,
     render_question_section, render_answer_section
 )
-from document_loader import MultiModalDocumentLoader
-from document_processor import DocumentProcessor
-from rag_workflow import RAGWorkflow
+from src.document_loader import MultiModalDocumentLoader
+from src.document_processor import DocumentProcessor
+from src.rag_workflow import RAGWorkflow
 
 # Initialize components
 document_loader = MultiModalDocumentLoader()
@@ -176,8 +177,8 @@ def main():
     # Initialize session state and clear DB only once
     initialize_session_state()
     
-    # Clear ChromaDB once per fresh session (fixed dead `not in session_state` check).
-    if not st.session_state.get("db_cleared"):
+    # Clear ChromaDB once per fresh session when enabled (disable on shared multi-user deployments).
+    if not st.session_state.get("db_cleared") and os.getenv("CLEAR_CHROMA_ON_START", "true").lower() == "true":
         clear_chroma_db()
         st.session_state.db_cleared = True
     

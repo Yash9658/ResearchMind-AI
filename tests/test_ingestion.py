@@ -7,7 +7,7 @@ import pytest
 
 pytest.importorskip("dotenv")
 
-from document_processor import IngestionService
+from src.document_processor import IngestionService
 
 
 @dataclass

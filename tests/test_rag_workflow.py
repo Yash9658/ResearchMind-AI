@@ -5,7 +5,7 @@ import pytest
 
 pytest.importorskip("dotenv")
 
-from rag_workflow import RAGPipeline, default_web_search, extract_citations
+from src.rag_workflow import RAGPipeline, default_web_search, extract_citations
 
 
 class FakeChain:
@@ -35,10 +35,10 @@ def _doc(text, source="guide.md", chunk_id=0, **extra):
 
 def test_chains_import_lazily_without_openai_key(monkeypatch):
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
-    import chains.document_relevance as dr
-    import chains.evaluate as ev
-    import chains.generate_answer as ga
-    import chains.question_relevance as qr
+    import src.chains.document_relevance as dr
+    import src.chains.evaluate as ev
+    import src.chains.generate_answer as ga
+    import src.chains.question_relevance as qr
 
     assert hasattr(dr, "DocumentRelevance")
     assert hasattr(ev, "EvaluateDocs")

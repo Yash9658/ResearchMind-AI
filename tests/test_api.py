@@ -12,7 +12,7 @@ pytest.importorskip("dotenv")
 from fastapi.testclient import TestClient
 
 from api import create_app
-from document_processor import IngestionResult
+from src.document_processor import IngestionResult
 
 
 class FakeLoader:
@@ -114,6 +114,16 @@ def _parse_sse(raw: str):
         if event_name and data_line:
             events.append((event_name, json.loads(data_line)))
     return events
+
+
+def test_root_redirects_to_docs():
+    service = FakeIngestionService()
+    app = create_app(ingestion_service=service, pipeline_factory=lambda: FakePipeline())
+    client = TestClient(app)
+
+    resp = client.get("/", follow_redirects=False)
+    assert resp.status_code == 307
+    assert resp.headers["location"] == "/docs"
 
 
 def test_health_and_formats_endpoints():

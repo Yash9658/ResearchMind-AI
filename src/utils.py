@@ -2,13 +2,20 @@
 import hashlib
 import os
 import shutil
-from config import CHROMA_PERSIST_DIR
+from src.config import CHROMA_PERSIST_DIR
 
 
 def clear_chroma_db():
-    """Clear persisted ChromaDB data directory for a fresh start."""
-    if os.path.exists(CHROMA_PERSIST_DIR):
-        shutil.rmtree(CHROMA_PERSIST_DIR)
+    """Clear contents of ChromaDB directory without removing Docker volume mount points."""
+    if os.path.isdir(CHROMA_PERSIST_DIR):
+        for entry in os.listdir(CHROMA_PERSIST_DIR):
+            target = os.path.join(CHROMA_PERSIST_DIR, entry)
+            if os.path.isdir(target) and not os.path.islink(target):
+                shutil.rmtree(target)
+            else:
+                os.unlink(target)
+    elif os.path.exists(CHROMA_PERSIST_DIR):
+        os.unlink(CHROMA_PERSIST_DIR)
 
 
 def initialize_session_state():

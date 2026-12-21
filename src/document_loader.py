@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, List
 from pathlib import Path
 import logging
 
-from multimodal_loader import MultiFormatDocumentLoader as BaseMultiFormatLoader
+from src.multimodal_loader import MultiFormatDocumentLoader as BaseMultiFormatLoader
 
 if TYPE_CHECKING:
     from langchain_core.documents import Document

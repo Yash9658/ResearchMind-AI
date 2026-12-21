@@ -2,7 +2,7 @@
 from functools import lru_cache
 from langchain_core.prompts import ChatPromptTemplate
 from pydantic import BaseModel, Field
-from chains.llm import get_chat_llm
+from src.chains.llm import get_chat_llm
 
 
 class EvaluateDocs(BaseModel):

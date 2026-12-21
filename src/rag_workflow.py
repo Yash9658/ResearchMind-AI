@@ -3,8 +3,8 @@ import logging
 import os
 from typing import Any, Callable, Dict, Iterator, List, Optional
 
-from config import MAX_GENERATION_RETRIES, MAX_WEB_SEARCHES, TAVILY_SEARCH_RESULTS
-from state import GraphState
+from src.config import MAX_GENERATION_RETRIES, MAX_WEB_SEARCHES, TAVILY_SEARCH_RESULTS
+from src.state import GraphState
 
 logger = logging.getLogger(__name__)
 
@@ -120,28 +120,28 @@ class RAGPipeline:
 
     def _get_evaluate_chain(self):
         if self._evaluate_chain is None:
-            from chains.evaluate import get_evaluate_docs_chain
+            from src.chains.evaluate import get_evaluate_docs_chain
 
             self._evaluate_chain = get_evaluate_docs_chain()
         return self._evaluate_chain
 
     def _get_generate_chain(self):
         if self._generate_chain is None:
-            from chains.generate_answer import get_generate_chain
+            from src.chains.generate_answer import get_generate_chain
 
             self._generate_chain = get_generate_chain()
         return self._generate_chain
 
     def _get_doc_relevance_chain(self):
         if self._doc_relevance_chain is None:
-            from chains.document_relevance import get_document_relevance_chain
+            from src.chains.document_relevance import get_document_relevance_chain
 
             self._doc_relevance_chain = get_document_relevance_chain()
         return self._doc_relevance_chain
 
     def _get_question_relevance_chain(self):
         if self._question_relevance_chain is None:
-            from chains.question_relevance import get_question_relevance_chain
+            from src.chains.question_relevance import get_question_relevance_chain
 
             self._question_relevance_chain = get_question_relevance_chain()
         return self._question_relevance_chain

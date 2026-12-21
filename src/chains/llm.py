@@ -1,7 +1,7 @@
 """Lazy cached LLM factories so modules can be imported without OPENAI_API_KEY."""
 from functools import lru_cache
 from langchain_openai import ChatOpenAI
-from config import LLM_TEMPERATURE, OPENAI_MODEL
+from src.config import LLM_TEMPERATURE, OPENAI_MODEL
 
 
 @lru_cache(maxsize=4)

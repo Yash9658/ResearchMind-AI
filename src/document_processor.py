@@ -6,7 +6,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable, List, Optional
 
-from config import (
+from src.config import (
     CHROMA_COLLECTION_NAME,
     CHROMA_PERSIST_DIR,
     CHUNK_OVERLAP,
@@ -14,7 +14,7 @@ from config import (
     OPENAI_EMBEDDING_MODEL,
     RETRIEVAL_TOP_K,
 )
-from multimodal_loader import MultiFormatDocumentLoader, compute_sha256, sanitize_filename
+from src.multimodal_loader import MultiFormatDocumentLoader, compute_sha256, sanitize_filename
 
 logger = logging.getLogger(__name__)
 
@@ -192,8 +192,8 @@ class DocumentProcessor:
 
     def process_file(self, user_file):
         import streamlit as st
-        from ui_components import render_file_analysis
-        from utils import get_file_key
+        from src.ui_components import render_file_analysis
+        from src.utils import get_file_key
 
         if user_file is None:
             return None
