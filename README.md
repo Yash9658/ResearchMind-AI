@@ -12,6 +12,10 @@ Agentic Retrieval-Augmented Generation (RAG) platform powered by **LangGraph**, 
 
 Upload documents across **15 file formats**, query them through a self-correcting LangGraph state machine with **bounded retries** and **Tavily web fallback**, and inspect grounded citations and Pydantic evaluation outputs on every response.
 
+**Live Links:**
+- **API Docs (Swagger UI, Render):** https://researchmind-ai-api.onrender.com/docs *(bare `/` redirects to `/docs`)*
+- **Interactive UI (Streamlit):** run locally at `http://localhost:8501` via Docker Compose, or deploy `app.py` to Streamlit Community Cloud using `requirements-ui.txt`.
+
 ---
 
 ## Architecture
@@ -107,7 +111,7 @@ curl -N -X POST http://localhost:8000/query/stream \
 
 ## Quick Start
 
-### Option A: Docker Compose (FastAPI API)
+### Option A: Docker Compose (FastAPI API + Streamlit UI)
 
 ```bash
 cp .env.example .env
@@ -116,7 +120,9 @@ cp .env.example .env
 docker compose up --build
 ```
 
-The API starts on `http://localhost:8000` with persistent ChromaDB storage mounted on the `chroma_data` volume.
+Both interfaces start together with separate persistent ChromaDB volumes (`chroma_data` and `chroma_data_ui`):
+- **Streamlit UI (drag-and-drop website):** http://localhost:8501
+- **FastAPI Docs (Swagger UI):** http://localhost:8000/docs
 
 ### Option B: Local Python 3.12 Setup
 
@@ -132,14 +138,16 @@ cp .env.example .env
 uvicorn api:app --reload --port 8000
 ```
 
-To run the legacy **Streamlit dashboard** instead:
+To run the **Streamlit dashboard** locally instead (lean install, no PyTorch/OCR):
 
 ```bash
-pip install -r requirements.txt
+pip install -r requirements-ui.txt
 streamlit run app.py
 ```
 
-For deployment, the FastAPI container (`Dockerfile`) works on Render / Fly.io / Railway / Hugging Face Spaces (Docker SDK), and the Streamlit UI (`app.py`) works on Streamlit Community Cloud.
+For deployment:
+- **FastAPI container (`Dockerfile`):** works on Render / Fly.io / Railway / Hugging Face Spaces (Docker SDK).
+- **Streamlit UI (`app.py`):** deploy on Streamlit Community Cloud using **`requirements-ui.txt`** (avoid full `requirements.txt` unless you need legacy `.xls` OCR). Set `CLEAR_CHROMA_ON_START=false` on shared multi-user deployments so new visitors do not clear another user's session index.
 
 ---
 
@@ -219,12 +227,14 @@ ResearchMind-AI/
 │   ├── golden_dataset.json    # 30 curated evaluation questions
 │   └── run_eval.py            # Vanilla vs. agentic benchmark runner
 ├── tests/                     # Pytest suite (loader, ingestion, workflow, API, eval)
-├── Dockerfile                 # python:3.12-slim non-root API image
-├── docker-compose.yml         # API service + persistent chroma_data volume
+├── Dockerfile                 # python:3.12-slim non-root FastAPI image
+├── Dockerfile.ui              # python:3.12-slim non-root Streamlit UI image
+├── docker-compose.yml         # API (:8000) + UI (:8501) with separate Chroma volumes
 ├── requirements-api.txt       # Lean API/CI/Docker dependencies
+├── requirements-ui.txt        # Lean Streamlit Cloud / UI Docker dependencies
 ├── requirements-dev.txt       # pytest + httpx
-├── requirements.txt           # Full Streamlit + optional unstructured dependencies
-└── .github/workflows/ci.yml   # Python 3.12 syntax check, Pytest, Docker build
+├── requirements.txt           # Full legacy deps incl. optional unstructured[local-inference]
+└── .github/workflows/ci.yml   # Python 3.12 syntax check, Pytest, API + UI Docker builds
 ```
 
 ---

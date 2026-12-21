@@ -17,6 +17,7 @@ This implementation shows practical patterns for building RAG applications with
 LangGraph, including state management, conditional routing, and error handling.
 Good for understanding how LangGraph works with RAG systems.
 """
+import os
 import streamlit as st
 
 # Local imports
@@ -176,8 +177,8 @@ def main():
     # Initialize session state and clear DB only once
     initialize_session_state()
     
-    # Clear ChromaDB once per fresh session (fixed dead `not in session_state` check).
-    if not st.session_state.get("db_cleared"):
+    # Clear ChromaDB once per fresh session when enabled (disable on shared multi-user deployments).
+    if not st.session_state.get("db_cleared") and os.getenv("CLEAR_CHROMA_ON_START", "true").lower() == "true":
         clear_chroma_db()
         st.session_state.db_cleared = True
     

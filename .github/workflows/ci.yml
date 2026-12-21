@@ -51,3 +51,6 @@ jobs:
 
       - name: Build FastAPI container image
         run: docker build -t researchmind-ai-api:ci .
+
+      - name: Build Streamlit UI container image
+        run: docker build -f Dockerfile.ui -t researchmind-ai-ui:ci .

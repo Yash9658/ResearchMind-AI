@@ -7,7 +7,7 @@ from typing import Any, Callable, Dict, Iterator, List, Optional
 
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import StreamingResponse
+from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
 from config import CORS_ORIGINS, MAX_UPLOAD_MB, OPENAI_MODEL, SUPPORTED_EXTENSIONS
@@ -140,6 +140,10 @@ def create_app(
     )
 
     max_upload_bytes = MAX_UPLOAD_MB * 1024 * 1024
+
+    @app.get("/", include_in_schema=False)
+    def root() -> RedirectResponse:
+        return RedirectResponse(url="/docs", status_code=307)
 
     @app.get("/health", response_model=HealthResponse)
     def health() -> HealthResponse:

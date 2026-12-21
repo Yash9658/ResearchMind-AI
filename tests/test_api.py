@@ -116,6 +116,16 @@ def _parse_sse(raw: str):
     return events
 
 
+def test_root_redirects_to_docs():
+    service = FakeIngestionService()
+    app = create_app(ingestion_service=service, pipeline_factory=lambda: FakePipeline())
+    client = TestClient(app)
+
+    resp = client.get("/", follow_redirects=False)
+    assert resp.status_code == 307
+    assert resp.headers["location"] == "/docs"
+
+
 def test_health_and_formats_endpoints():
     service = FakeIngestionService()
     app = create_app(ingestion_service=service, pipeline_factory=lambda: FakePipeline())

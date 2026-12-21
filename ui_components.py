@@ -43,12 +43,22 @@ def render_sidebar(document_loader):
     """Shows the sidebar with app info and file types"""
     with st.sidebar:
         # App info
+        import os
+
         st.markdown("""
         <div style="background: white; padding: 1rem; border-radius: 8px; margin-bottom: 1rem;">
-            <h4>🔍 Advanced RAG System</h4>
-            <p>Upload documents and ask intelligent questions using LLM-powered retrieval.</p>
+            <h4>🔍 ResearchMind-AI</h4>
+            <p>Upload documents and ask grounded questions using a bounded LangGraph RAG workflow.</p>
         </div>
         """, unsafe_allow_html=True)
+
+        if os.getenv("OPENAI_API_KEY"):
+            st.success("OpenAI API key configured")
+        else:
+            st.warning("OpenAI API key not set — add `OPENAI_API_KEY` in `.env` or Streamlit Secrets to run live Q&A.")
+
+        if os.getenv("TAVILY_API_KEY"):
+            st.info("Tavily web fallback enabled")
         
         st.markdown("### 📋 Supported File Types")
         
