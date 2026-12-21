@@ -137,6 +137,8 @@ def test_health_and_formats_endpoints():
     assert body["status"] == "ok"
     assert body["indexed_chunks"] == 0
     assert body["supported_format_count"] == 15
+    assert body["llm_provider"] in {"gemini", "openai", "unconfigured"}
+    assert "gemini_configured" in body
 
     formats = client.get("/formats")
     assert formats.status_code == 200

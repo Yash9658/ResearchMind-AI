@@ -10,7 +10,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
-from src.config import CORS_ORIGINS, MAX_UPLOAD_MB, OPENAI_MODEL, SUPPORTED_EXTENSIONS
+from src.chains.llm import get_active_model_name, get_active_provider_or_none, get_google_api_key
+from src.config import CORS_ORIGINS, MAX_UPLOAD_MB, SUPPORTED_EXTENSIONS
 from src.document_processor import IngestionService
 from src.multimodal_loader import sanitize_filename
 from src.rag_workflow import RAGPipeline
@@ -54,6 +55,8 @@ def _format_sse(event: str, payload: Dict[str, Any]) -> str:
 class HealthResponse(BaseModel):
     status: str
     indexed_chunks: int
+    llm_provider: str
+    gemini_configured: bool
     openai_configured: bool
     tavily_configured: bool
     model: str
@@ -147,12 +150,15 @@ def create_app(
 
     @app.get("/health", response_model=HealthResponse)
     def health() -> HealthResponse:
+        provider = get_active_provider_or_none()
         return HealthResponse(
             status="ok",
             indexed_chunks=service.count_chunks(),
+            llm_provider=provider or "unconfigured",
+            gemini_configured=bool(get_google_api_key()),
             openai_configured=bool(os.getenv("OPENAI_API_KEY")),
             tavily_configured=bool(os.getenv("TAVILY_API_KEY")),
-            model=OPENAI_MODEL,
+            model=get_active_model_name(provider),
             supported_format_count=len(SUPPORTED_EXTENSIONS),
         )
 
