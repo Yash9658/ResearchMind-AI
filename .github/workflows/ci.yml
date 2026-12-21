@@ -15,7 +15,6 @@ jobs:
     runs-on: ubuntu-latest
     env:
       ANONYMIZED_TELEMETRY: "False"
-      CHROMA_PERSIST_DIR: ${{ runner.temp }}/researchmind-chroma
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -38,6 +37,8 @@ jobs:
         run: python -m py_compile api.py app.py config.py state.py rag_workflow.py document_processor.py multimodal_loader.py document_loader.py ui_components.py utils.py chains/*.py eval/run_eval.py tests/*.py
 
       - name: Run Pytest suite (no external API keys required)
+        env:
+          CHROMA_PERSIST_DIR: ${{ runner.temp }}/researchmind-chroma
         run: pytest -v
 
   docker-build:
