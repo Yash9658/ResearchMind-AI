@@ -170,6 +170,14 @@ class IngestionService:
             except Exception as exc:
                 logger.warning("Failed to delete Chroma collection cleanly: %s", exc)
         self._vector_store = None
+        # Release ChromaDB's cached SQLite handles before deleting files on disk;
+        # otherwise subsequent ingest calls in the same process hit stale descriptors.
+        try:
+            from chromadb.api.client import SharedSystemClient
+
+            SharedSystemClient.clear_system_cache()
+        except Exception:
+            pass
         if os.path.isdir(self.persist_dir):
             # Remove contents rather than the directory itself so Docker named-volume mount points stay intact.
             for entry in os.listdir(self.persist_dir):
