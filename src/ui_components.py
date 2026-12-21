@@ -21,7 +21,7 @@ def setup_page_config():
 
 def render_header():
     """Shows the main header section"""
-    st.title(f"{PAGE_ICON} Advanced RAG System")
+    st.title(f"{PAGE_ICON} ResearchMind-AI")
     st.subheader("Intelligent Document Search & Analysis")
     
     # Feature highlights
@@ -45,12 +45,10 @@ def render_sidebar(document_loader):
         # App info
         import os
 
-        st.markdown("""
-        <div style="background: white; padding: 1rem; border-radius: 8px; margin-bottom: 1rem;">
-            <h4>🔍 ResearchMind-AI</h4>
-            <p>Upload documents and ask grounded questions using a bounded LangGraph RAG workflow.</p>
-        </div>
-        """, unsafe_allow_html=True)
+        with st.container(border=True):
+            st.markdown("#### 🔍 ResearchMind-AI")
+            st.caption("Upload documents and ask grounded questions using a bounded LangGraph RAG workflow.")
+            st.link_button("Open FastAPI Swagger Docs", "https://researchmind-ai-api.onrender.com/docs", use_container_width=True)
 
         if os.getenv("OPENAI_API_KEY"):
             st.success("OpenAI API key configured")
@@ -122,13 +120,9 @@ def render_file_analysis(file_info):
 
 
 def render_upload_placeholder():
-    """Shows placeholder when no file is uploaded"""
-    st.markdown(f"""
-    <div style="text-align: center; padding: 3rem; background: #f8fafc; border-radius: 10px; margin: 2rem 0;">
-        <h3>{UPLOAD_PLACEHOLDER_TITLE}</h3>
-        <p>{UPLOAD_PLACEHOLDER_TEXT}</p>
-    </div>
-    """, unsafe_allow_html=True)
+    """Shows theme-aware placeholder when no file is uploaded"""
+    with st.container(border=True):
+        st.markdown(f"<div style='text-align: center; padding: 1.5rem 1rem;'><h3>{UPLOAD_PLACEHOLDER_TITLE}</h3><p>{UPLOAD_PLACEHOLDER_TEXT}</p></div>", unsafe_allow_html=True)
 
 
 def render_question_section(user_file):

@@ -13,8 +13,8 @@ Agentic Retrieval-Augmented Generation (RAG) platform powered by **LangGraph**, 
 Upload documents across **15 file formats**, query them through a self-correcting LangGraph state machine with **bounded retries** and **Tavily web fallback**, and inspect grounded citations and Pydantic evaluation outputs on every response.
 
 **Live Links:**
+- **Live App (Streamlit UI):** https://researchmind-ai-brzqtvyldtfvmysl7rctn3.streamlit.app/
 - **API Docs (Swagger UI, Render):** https://researchmind-ai-api.onrender.com/docs *(bare `/` redirects to `/docs`)*
-- **Interactive UI (Streamlit):** run locally at `http://localhost:8501` via Docker Compose, or deploy `app.py` directly on Streamlit Community Cloud (reads root `requirements.txt` automatically).
 
 ---
 
