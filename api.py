@@ -10,10 +10,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
-from config import CORS_ORIGINS, MAX_UPLOAD_MB, OPENAI_MODEL, SUPPORTED_EXTENSIONS
-from document_processor import IngestionService
-from multimodal_loader import sanitize_filename
-from rag_workflow import RAGPipeline
+from src.config import CORS_ORIGINS, MAX_UPLOAD_MB, OPENAI_MODEL, SUPPORTED_EXTENSIONS
+from src.document_processor import IngestionService
+from src.multimodal_loader import sanitize_filename
+from src.rag_workflow import RAGPipeline
 
 logger = logging.getLogger(__name__)
 

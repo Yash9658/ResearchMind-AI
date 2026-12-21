@@ -12,7 +12,7 @@ pytest.importorskip("dotenv")
 from fastapi.testclient import TestClient
 
 from api import create_app
-from document_processor import IngestionResult
+from src.document_processor import IngestionResult
 
 
 class FakeLoader:

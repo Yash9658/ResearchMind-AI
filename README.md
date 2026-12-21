@@ -14,7 +14,7 @@ Upload documents across **15 file formats**, query them through a self-correctin
 
 **Live Links:**
 - **API Docs (Swagger UI, Render):** https://researchmind-ai-api.onrender.com/docs *(bare `/` redirects to `/docs`)*
-- **Interactive UI (Streamlit):** run locally at `http://localhost:8501` via Docker Compose, or deploy `app.py` to Streamlit Community Cloud using `requirements-ui.txt`.
+- **Interactive UI (Streamlit):** run locally at `http://localhost:8501` via Docker Compose, or deploy `app.py` directly on Streamlit Community Cloud (reads root `requirements.txt` automatically).
 
 ---
 
@@ -130,24 +130,18 @@ Both interfaces start together with separate persistent ChromaDB volumes (`chrom
 python3.12 -m venv .venv
 source .venv/bin/activate
 
-# FastAPI + tests (lean install)
-pip install -r requirements-api.txt -r requirements-dev.txt
+# FastAPI + Streamlit + tests (single lean install)
+pip install -r requirements.txt -r requirements-dev.txt
 cp .env.example .env
 
-# Run FastAPI server
+# Run FastAPI server (:8000) or Streamlit visual UI (:8501)
 uvicorn api:app --reload --port 8000
-```
-
-To run the **Streamlit dashboard** locally instead (lean install, no PyTorch/OCR):
-
-```bash
-pip install -r requirements-ui.txt
 streamlit run app.py
 ```
 
 For deployment:
-- **FastAPI container (`Dockerfile`):** works on Render / Fly.io / Railway / Hugging Face Spaces (Docker SDK).
-- **Streamlit UI (`app.py`):** deploy on Streamlit Community Cloud using **`requirements-ui.txt`** (avoid full `requirements.txt` unless you need legacy `.xls` OCR). Set `CLEAR_CHROMA_ON_START=false` on shared multi-user deployments so new visitors do not clear another user's session index.
+- **FastAPI container (`Dockerfile`, default `api` stage):** works on Render / Fly.io / Railway / Hugging Face Spaces (Docker SDK).
+- **Streamlit UI (`app.py`):** deploy directly on Streamlit Community Cloud — it installs root `requirements.txt` automatically (no heavy PyTorch/OCR bloat). Set `CLEAR_CHROMA_ON_START=false` in Streamlit Secrets on shared multi-user deployments so new visitors do not clear another user's session index.
 
 ---
 
@@ -155,10 +149,10 @@ For deployment:
 
 GitHub Actions (`.github/workflows/ci.yml`) runs on Python 3.12 with **zero external API keys required**:
 
-1. Installs `requirements-api.txt` and `requirements-dev.txt`.
+1. Installs `requirements.txt` and `requirements-dev.txt`.
 2. Byte-compiles every Python module (`py_compile`).
 3. Runs the Pytest suite (`tests/`): loader sanitization & openpyxl parsing, SHA-256 ingestion deduplication, LangGraph routing/retry-cap/persistence/streaming, FastAPI endpoints & SSE framing, and evaluation harness scoring/schema checks.
-4. Builds the production FastAPI Docker image (`Dockerfile`).
+4. Builds both Docker targets (`--target api` and `--target ui`) from the single `Dockerfile`.
 
 ```bash
 pytest -v
@@ -205,36 +199,28 @@ Results are written locally to `eval/results.json` (gitignored) and printed as a
 
 ```text
 ResearchMind-AI/
-├── api.py                     # FastAPI service with JSON & SSE streaming endpoints
-├── app.py                     # Streamlit interactive UI
-├── config.py                  # Env-configurable settings & guardrails
-├── state.py                   # LangGraph GraphState TypedDict
-├── rag_workflow.py            # Streamlit-free bounded RAGPipeline + RAGWorkflow wrapper
-├── document_processor.py      # IngestionService (SHA-256 dedup, ChromaDB) + wrapper
-├── multimodal_loader.py       # 15-format loader, openpyxl .xlsx reader, sanitization
-├── document_loader.py         # Streamlit upload adapter delegating to load_bytes()
-├── ui_components.py           # Streamlit layout helpers
-├── utils.py                   # File-key hashing & session helpers
-├── chains/
-│   ├── llm.py                 # Lazy @lru_cache ChatOpenAI factory
-│   ├── evaluate.py            # Chunk relevance grader (EvaluateDocs)
-│   ├── generate_answer.py     # Grounded answer synthesis chain
-│   ├── document_relevance.py  # Hallucination / grounding grader (DocumentRelevance)
-│   └── question_relevance.py  # Question-coverage grader (QuestionRelevance)
+├── api.py                     # FastAPI backend entrypoint (:8000, / -> /docs redirect)
+├── app.py                     # Streamlit visual UI entrypoint (:8501)
+├── src/                       # Shared framework-agnostic core package
+│   ├── config.py              # Env-configurable settings & guardrails
+│   ├── state.py               # LangGraph GraphState TypedDict
+│   ├── rag_workflow.py        # Bounded RAGPipeline + Streamlit wrapper
+│   ├── document_processor.py  # IngestionService (SHA-256 dedup, ChromaDB) + wrapper
+│   ├── multimodal_loader.py   # 15-format loader, openpyxl .xlsx reader, sanitization
+│   ├── document_loader.py     # Streamlit upload adapter delegating to load_bytes()
+│   ├── ui_components.py       # Streamlit layout helpers & key-status indicator
+│   ├── utils.py               # Volume-safe DB reset & SHA-256 file keys
+│   └── chains/                # Lazy @lru_cache LLM chains (llm, evaluate, generate, graders)
 ├── eval/
-│   ├── sample_docs/
-│   │   └── architecture_notes.md
+│   ├── sample_docs/architecture_notes.md
 │   ├── golden_dataset.json    # 30 curated evaluation questions
 │   └── run_eval.py            # Vanilla vs. agentic benchmark runner
 ├── tests/                     # Pytest suite (loader, ingestion, workflow, API, eval)
-├── Dockerfile                 # python:3.12-slim non-root FastAPI image
-├── Dockerfile.ui              # python:3.12-slim non-root Streamlit UI image
-├── docker-compose.yml         # API (:8000) + UI (:8501) with separate Chroma volumes
-├── requirements-api.txt       # Lean API/CI/Docker dependencies
-├── requirements-ui.txt        # Lean Streamlit Cloud / UI Docker dependencies
+├── Dockerfile                 # Multi-target python:3.12-slim (ui + api stages)
+├── docker-compose.yml         # Runs api (:8000) + ui (:8501) with separate Chroma volumes
+├── requirements.txt           # Single lean runtime file (FastAPI, Streamlit, Cloud-safe)
 ├── requirements-dev.txt       # pytest + httpx
-├── requirements.txt           # Full legacy deps incl. optional unstructured[local-inference]
-└── .github/workflows/ci.yml   # Python 3.12 syntax check, Pytest, API + UI Docker builds
+└── .github/workflows/ci.yml   # Python 3.12 syntax check, Pytest, both Docker targets
 ```
 
 ---

@@ -52,4 +52,4 @@ The FastAPI service is packaged in a `python:3.12-slim` Docker image running as 
 
 Optional LangSmith tracing is controlled via `LANGCHAIN_TRACING_V2`, `LANGCHAIN_API_KEY`, and `LANGCHAIN_PROJECT` (default `ResearchMind-AI`).
 
-GitHub Actions CI (`.github/workflows/ci.yml`) runs on Python 3.12 without requiring external API keys: it installs `requirements-api.txt` and `requirements-dev.txt`, byte-compiles all modules, executes the Pytest suite, and builds the FastAPI Docker image.
+GitHub Actions CI (`.github/workflows/ci.yml`) runs on Python 3.12 without requiring external API keys: it installs `requirements.txt` and `requirements-dev.txt`, byte-compiles all modules, executes the Pytest suite, and builds both the FastAPI and Streamlit Docker targets.

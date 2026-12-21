@@ -2,11 +2,11 @@
 UI components for the Advanced RAG application
 """
 import streamlit as st
-from config import (
+from src.config import (
     PAGE_TITLE, PAGE_ICON, LAYOUT, SIDEBAR_STATE, 
     FILE_CATEGORIES, UPLOAD_PLACEHOLDER_TITLE, UPLOAD_PLACEHOLDER_TEXT
 )
-from utils import format_file_size
+from src.utils import format_file_size
 
 
 def setup_page_config():

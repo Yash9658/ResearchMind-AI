@@ -25,16 +25,16 @@ jobs:
           python-version: "3.12"
           cache: pip
           cache-dependency-path: |
-            requirements-api.txt
+            requirements.txt
             requirements-dev.txt
 
-      - name: Install API and test dependencies
+      - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements-api.txt -r requirements-dev.txt
+          pip install -r requirements.txt -r requirements-dev.txt
 
       - name: Byte-compile Python modules
-        run: python -m py_compile api.py app.py config.py state.py rag_workflow.py document_processor.py multimodal_loader.py document_loader.py ui_components.py utils.py chains/*.py eval/run_eval.py tests/*.py
+        run: python -m py_compile api.py app.py src/*.py src/chains/*.py eval/run_eval.py tests/*.py
 
       - name: Run Pytest suite (no external API keys required)
         env:
@@ -50,7 +50,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Build FastAPI container image
-        run: docker build -t researchmind-ai-api:ci .
+        run: docker build --target api -t researchmind-ai-api:ci .
 
       - name: Build Streamlit UI container image
-        run: docker build -f Dockerfile.ui -t researchmind-ai-ui:ci .
+        run: docker build --target ui -t researchmind-ai-ui:ci .

@@ -1,68 +1,41 @@
-.env
-.venv
-__pycache__/
-*.pyc
-*.pyo
-*.pyd
-.Python
-.chroma/
-*.log
-.DS_Store
-
-
-.env
-.env.*
-.env.example
-
 # Environment variables
 .env
 .env.*
 !.env.example
 
 # Virtual environments
-rag_env/
-venv/
 .venv/
+venv/
 env/
+rag_env/
 
-# Python cache
+# Python cache & build artifacts
 __pycache__/
 *.py[cod]
 *$py.class
+build/
+dist/
+*.egg-info/
 
-# Chroma / vector database
+# Vector database & local uploads
+.chroma/
 chroma/
 chroma_db/
-
-# Uploaded documents / local data
 uploads/
 documents/
 data/
 
-# Logs
-*.log
-logs/
-
-# IDE
-.vscode/
-.idea/
-
-# OS
-.DS_Store
-Thumbs.db
-
-# Jupyter
-.ipynb_checkpoints/
-
-# Testing / coverage
+# Testing & eval outputs
 .pytest_cache/
 .coverage
 htmlcov/
-
-# Local evaluation outputs
 eval/results.json
 
-# Build
-build/
-dist/
-*.egg-info/
+# Logs, IDEs & OS files
+*.log
+logs/
+.vscode/
+.idea/
+.ipynb_checkpoints/
+.DS_Store
+Thumbs.db

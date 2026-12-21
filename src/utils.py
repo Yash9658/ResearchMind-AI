@@ -2,7 +2,7 @@
 import hashlib
 import os
 import shutil
-from config import CHROMA_PERSIST_DIR
+from src.config import CHROMA_PERSIST_DIR
 
 
 def clear_chroma_db():

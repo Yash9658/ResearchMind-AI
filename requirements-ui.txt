@@ -1,5 +1,0 @@
-# Lean dependencies for the Streamlit UI (Dockerfile.ui & Streamlit Community Cloud).
-# Omits heavy PyTorch/OCR packages (unstructured[local-inference]); .xlsx uses openpyxl.
--r requirements-api.txt
-streamlit>=1.41,<1.42
-pandas>=2.2,<3

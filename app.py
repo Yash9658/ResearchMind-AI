@@ -21,16 +21,16 @@ import os
 import streamlit as st
 
 # Local imports
-from config import QUESTION_PLACEHOLDER
-from utils import clear_chroma_db, initialize_session_state
-from ui_components import (
+from src.config import QUESTION_PLACEHOLDER
+from src.utils import clear_chroma_db, initialize_session_state
+from src.ui_components import (
     setup_page_config, render_header, render_sidebar, 
     render_upload_section, render_upload_placeholder,
     render_question_section, render_answer_section
 )
-from document_loader import MultiModalDocumentLoader
-from document_processor import DocumentProcessor
-from rag_workflow import RAGWorkflow
+from src.document_loader import MultiModalDocumentLoader
+from src.document_processor import DocumentProcessor
+from src.rag_workflow import RAGWorkflow
 
 # Initialize components
 document_loader = MultiModalDocumentLoader()

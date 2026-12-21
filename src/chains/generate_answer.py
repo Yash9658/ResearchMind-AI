@@ -2,7 +2,7 @@
 from functools import lru_cache
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
-from chains.llm import get_chat_llm
+from src.chains.llm import get_chat_llm
 
 SYSTEM_PROMPT = """You are an expert research assistant answering questions strictly from provided context documents.
 

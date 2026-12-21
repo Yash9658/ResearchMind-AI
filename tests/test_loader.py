@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 import pytest
 
-from multimodal_loader import (
+from src.multimodal_loader import (
     SUPPORTED_EXTENSIONS,
     MultiFormatDocumentLoader,
     compute_sha256,
