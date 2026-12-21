@@ -38,6 +38,17 @@ document_processor = DocumentProcessor(document_loader)
 rag_workflow = RAGWorkflow()
 
 
+def _render_markdown_table(headers, rows):
+    """Render a clean Markdown table without triggering PyArrow/pandas imports."""
+    def _escape(cell):
+        return str(cell).replace("|", "\\|").replace("\n", " ").strip()
+
+    header_line = "| " + " | ".join(_escape(h) for h in headers) + " |"
+    sep_line = "| " + " | ".join("---" for _ in headers) + " |"
+    body_lines = ["| " + " | ".join(_escape(c) for c in row) + " |" for row in rows]
+    st.markdown("\n".join([header_line, sep_line, *body_lines]))
+
+
 def handle_question_processing(question):
     """Handle the Q&A processing workflow"""
     # Debug info
@@ -104,11 +115,9 @@ def handle_question_processing(question):
                 if hasattr(doc_relevance, 'confidence'):
                     summary_data.append(["🔒 Confidence", f"{doc_relevance.confidence:.2f}"])
             
-            # Display summary table
+            # Display summary table (Markdown avoids PyArrow ImportError on Streamlit Cloud)
             if summary_data:
-                import pandas as pd
-                df = pd.DataFrame(summary_data, columns=["Metric", "Value"])
-                st.table(df)
+                _render_markdown_table(["Metric", "Value"], summary_data)
             
             # Show detailed evaluations in expandable section
             with st.expander("🔧 Detailed Evaluation Results"):
@@ -139,8 +148,10 @@ def handle_question_processing(question):
                         eval_data.append(row)
                     
                     if eval_data:
-                        eval_df = pd.DataFrame(eval_data, columns=["Document", "Score", "Relevance", "Coverage", "Missing Info"])
-                        st.dataframe(eval_df, use_container_width=True)
+                        _render_markdown_table(
+                            ["Document", "Score", "Relevance", "Coverage", "Missing Info"],
+                            eval_data,
+                        )
                 
                 # Reasoning Table
                 reasoning_data = []
@@ -152,8 +163,7 @@ def handle_question_processing(question):
                 
                 if reasoning_data:
                     st.markdown("**🧠 Evaluation Reasoning:**")
-                    reasoning_df = pd.DataFrame(reasoning_data, columns=["Evaluation Type", "Reasoning"])
-                    st.dataframe(reasoning_df, use_container_width=True)
+                    _render_markdown_table(["Evaluation Type", "Reasoning"], reasoning_data)
 
 
 def handle_user_interaction(user_file):
