@@ -3,14 +3,14 @@ Multi-Format Document Loader for Streamlit App Integration
 Handles loading various document types including PDFs, Word docs, Excel files, and text files
 """
 
-import tempfile
-import os
-from typing import List
+from typing import TYPE_CHECKING, List
 from pathlib import Path
 import logging
 
-from langchain_core.documents import Document
 from multimodal_loader import MultiFormatDocumentLoader as BaseMultiFormatLoader
+
+if TYPE_CHECKING:
+    from langchain_core.documents import Document
 
 # Configure logging
 logging.basicConfig(level=logging.INFO)
@@ -24,65 +24,29 @@ class StreamlitMultiFormatDocumentLoader:
         """Initialize with the base multi-format loader"""
         self.base_loader = BaseMultiFormatLoader()
     
-    def load_document(self, file_path: str) -> List[Document]:
+    def load_document(self, file_path: str) -> List["Document"]:
         """Load a document from file path using the multi-format loader"""
         return self.base_loader.load_document(file_path)
     
-    def load_uploaded_file(self, uploaded_file) -> List[Document]:
-        """
-        Loads a document from a Streamlit uploaded file
-        
-        Args:
-            uploaded_file: Streamlit uploaded file object
-            
-        Returns:
-            List[Document]: Document chunks from the uploaded file
-        """
-        # Get file extension
-        file_extension = uploaded_file.name.split('.')[-1].lower()
-        
-        # Check if file type is supported
-        if not self.base_loader.is_supported_format(f"dummy.{file_extension}"):
-            raise ValueError(f"Unsupported file type: {file_extension}")
-        
-        # Create temporary file to work with loaders that need file paths
-        with tempfile.NamedTemporaryFile(
-            delete=False, 
-            suffix=f".{file_extension}",
-            prefix=f"uploaded_{uploaded_file.name.split('.')[0]}_"
-        ) as tmp_file:
-            tmp_file.write(uploaded_file.getvalue())
-            tmp_file_path = tmp_file.name
-        
+    def load_uploaded_file(self, uploaded_file) -> List["Document"]:
+        """Load a document from a Streamlit uploaded file safely via base_loader.load_bytes."""
+        raw_bytes = uploaded_file.getvalue()
+        mime_type = getattr(uploaded_file, "type", "unknown") or "unknown"
+        logger.info("Processing uploaded file: %s (size: %d bytes)", uploaded_file.name, len(raw_bytes))
+
         try:
-            logger.info(f"Processing uploaded file: {uploaded_file.name} (size: {len(uploaded_file.getvalue())} bytes)")
-            
-            # Load document using the loader
-            documents = self.base_loader.load_document(tmp_file_path)
-            
-            # Update metadata with original filename and upload info
+            documents = self.base_loader.load_bytes(raw_bytes, uploaded_file.name, mime_type=mime_type)
             for doc in documents:
-                doc.metadata.update({
-                    "original_filename": uploaded_file.name,
-                    "upload_size": len(uploaded_file.getvalue()),
-                    "upload_type": uploaded_file.type if hasattr(uploaded_file, 'type') else 'unknown',
-                    "processed_via": "streamlit_upload"
-                })
-            
-            logger.info(f"Successfully processed {uploaded_file.name}: {len(documents)} chunks extracted")
+                doc.metadata["processed_via"] = "streamlit_upload"
+            logger.info("Successfully processed %s: %d section(s) extracted", uploaded_file.name, len(documents))
             return documents
-            
+        except ValueError:
+            raise
         except Exception as e:
-            logger.error(f"Error processing uploaded file {uploaded_file.name}: {str(e)}")
-            raise Exception(f"Failed to process uploaded file {uploaded_file.name}: {str(e)}")
-        finally:
-            # Clean up temporary file
-            try:
-                os.unlink(tmp_file_path)
-            except OSError:
-                logger.warning(f"Could not delete temporary file: {tmp_file_path}")
+            logger.error("Error processing uploaded file %s: %s", uploaded_file.name, str(e))
+            raise Exception(f"Failed to process uploaded file {uploaded_file.name}: {str(e)}") from e
     
-    def load_multiple_uploaded_files(self, uploaded_files) -> List[Document]:
+    def load_multiple_uploaded_files(self, uploaded_files) -> List["Document"]:
         """
         Loads multiple documents from Streamlit uploaded files
         
@@ -133,7 +97,7 @@ class StreamlitMultiFormatDocumentLoader:
         Returns:
             dict: File information including name, size, and type
         """
-        file_extension = uploaded_file.name.split('.')[-1].lower()
+        file_extension = Path(uploaded_file.name).suffix.lstrip(".").lower()
         
         return {
             "filename": uploaded_file.name,
@@ -145,7 +109,7 @@ class StreamlitMultiFormatDocumentLoader:
 
 
 # Convenience functions for backward compatibility
-def load_document(file_path: str) -> List[Document]:
+def load_document(file_path: str) -> List["Document"]:
     """
     Loads a single document from a file path
     
@@ -159,7 +123,7 @@ def load_document(file_path: str) -> List[Document]:
     return loader.load_document(file_path)
 
 
-def load_uploaded_file(uploaded_file) -> List[Document]:
+def load_uploaded_file(uploaded_file) -> List["Document"]:
     """
     Loads a document from a Streamlit uploaded file
     

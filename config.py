@@ -1,32 +1,43 @@
-"""
-Configuration settings for the Advanced RAG application
-"""
+"""Configuration settings for ResearchMind-AI (Streamlit UI & FastAPI service)."""
 import os
 from dotenv import load_dotenv
 
-# Load environment variables
 load_dotenv()
 
 # UI Configuration
-PAGE_TITLE = "Advanced RAG"
+PAGE_TITLE = "ResearchMind-AI"
 PAGE_ICON = "🔎"
 LAYOUT = "wide"
 SIDEBAR_STATE = "expanded"
 
 # File Processing Configuration
-CHUNK_SIZE = 1000
-CHUNK_OVERLAP = 100
-CHROMA_COLLECTION_NAME = "rag-chroma"
-CHROMA_PERSIST_DIR = "./.chroma"
+CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", "1000"))
+CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", "100"))
+MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "15"))
+CHROMA_COLLECTION_NAME = os.getenv("CHROMA_COLLECTION_NAME", "rag-chroma")
+CHROMA_PERSIST_DIR = os.getenv("CHROMA_PERSIST_DIR", "./.chroma")
 
-# Model Configuration
-LLM_TEMPERATURE = 0
-TAVILY_SEARCH_RESULTS = 2
+# Model & Workflow Configuration
+OPENAI_MODEL = os.getenv("OPENAI_MODEL", "gpt-4o-mini")
+OPENAI_EMBEDDING_MODEL = os.getenv("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small")
+LLM_TEMPERATURE = float(os.getenv("LLM_TEMPERATURE", "0"))
+RETRIEVAL_TOP_K = int(os.getenv("RETRIEVAL_TOP_K", "4"))
+TAVILY_SEARCH_RESULTS = int(os.getenv("TAVILY_SEARCH_RESULTS", "3"))
+MAX_GENERATION_RETRIES = int(os.getenv("MAX_GENERATION_RETRIES", "2"))
+MAX_WEB_SEARCHES = int(os.getenv("MAX_WEB_SEARCHES", "1"))
 
-# Supported File Types
+# API Configuration
+CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "http://localhost:8501,http://localhost:3000,http://localhost:5173").split(",")
+    if origin.strip()
+]
+
+# Supported File Types (15 formats)
 SUPPORTED_EXTENSIONS = [
-    "pdf", "docx", "doc", "csv", "xlsx", "xls", 
-    "txt", "md", "py", "js", "html", "xml"
+    "pdf", "docx", "doc", "csv", "xlsx", "xls",
+    "txt", "md", "json", "yaml", "yml",
+    "py", "js", "html", "xml",
 ]
 
 # UI Messages
@@ -37,6 +48,6 @@ QUESTION_PLACEHOLDER = "What is the main topic of this document?"
 # File Categories for UI Display
 FILE_CATEGORIES = {
     "📄 Documents": ["PDF (.pdf)", "Word (.docx, .doc)", "Text (.txt, .md)"],
-    "📊 Data Files": ["Excel (.xlsx, .xls)", "CSV (.csv)"],
-    "💻 Code Files": ["Python (.py)", "JavaScript (.js)", "HTML (.html)", "XML (.xml)"]
+    "📊 Data & Config": ["Excel (.xlsx, .xls)", "CSV (.csv)", "JSON (.json)", "YAML (.yaml, .yml)"],
+    "💻 Code Files": ["Python (.py)", "JavaScript (.js)", "HTML (.html)", "XML (.xml)"],
 }

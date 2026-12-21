@@ -1,234 +1,215 @@
-"""
-Multi-Format Document Loader for Advanced RAG System
-Handles loading various document types including PDFs, Word docs, Excel files, and text files
-"""
-
-import os
-from typing import List, Dict, Any, Union
-from pathlib import Path
+"""Multi-format document loader supporting 15 document, data, and code formats."""
+import hashlib
 import logging
+import os
+import re
+import tempfile
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Dict, List, Union
 
-from langchain_core.documents import Document
-from langchain_community.document_loaders import (
-    PyPDFLoader,
-    Docx2txtLoader,
-    CSVLoader,
-    UnstructuredExcelLoader,
-    TextLoader
-)
+if TYPE_CHECKING:
+    from langchain_core.documents import Document
 
-# Configure logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+SUPPORTED_EXTENSIONS = (
+    "pdf", "docx", "doc", "csv", "xlsx", "xls",
+    "txt", "md", "json", "yaml", "yml",
+    "py", "js", "html", "xml",
+)
+
+TEXT_FORMATS = {"txt", "md", "json", "yaml", "yml", "py", "js", "html", "xml"}
+
+
+def sanitize_filename(filename: str) -> str:
+    """Strip directory components and unsafe characters to prevent path traversal."""
+    base_name = Path(filename or "upload.txt").name
+    cleaned = re.sub(r"[^A-Za-z0-9._-]", "_", base_name)
+    return cleaned or "upload.txt"
+
+
+def compute_sha256(data: bytes) -> str:
+    """Return hex-encoded SHA-256 digest of raw file bytes."""
+    return hashlib.sha256(data).hexdigest()
+
 
 class MultiFormatDocumentLoader:
-    """Handles loading various document types"""
-    
+    """Loads 15 document, spreadsheet, config, and source-code formats safely."""
+
     def __init__(self):
-        """Initialize the multi-format document loader with supported file types"""
-        self.loaders = {
-            "pdf": PyPDFLoader,
-            "docx": Docx2txtLoader,
-            "doc": Docx2txtLoader,
-            "csv": CSVLoader,
-            "xlsx": UnstructuredExcelLoader,
-            "xls": UnstructuredExcelLoader,
-            "txt": TextLoader,
-            "md": TextLoader,
-            "py": TextLoader,
-            "js": TextLoader,
-            "html": TextLoader,
-            "xml": TextLoader,
-        }
-        
-        # Text-based formats
-        self.text_formats = {"txt", "md", "py", "js", "html", "xml", "json", "yaml", "yml"}
-    
+        self.text_formats = set(TEXT_FORMATS)
+        self.supported_extensions = set(SUPPORTED_EXTENSIONS)
+
     def get_file_extension(self, file_path: Union[str, Path]) -> str:
-        """Extract file extension from file path"""
-        return Path(file_path).suffix[1:].lower()
-    
+        return Path(file_path).suffix.lstrip(".").lower()
+
     def is_supported_format(self, file_path: Union[str, Path]) -> bool:
-        """Check if the file format is supported"""
-        extension = self.get_file_extension(file_path)
-        return extension in self.loaders
-    
-    def load_document(self, file_path: Union[str, Path]) -> List[Document]:
-        """
-        Load a document based on its file extension
-        
-        Args:
-            file_path: Path to the document file
-            
-        Returns:
-            List[Document]: Loaded document chunks
-            
-        Raises:
-            ValueError: If file type is not supported
-            FileNotFoundError: If file doesn't exist
-        """
-        file_path = Path(file_path)
-        
-        # Check if file exists
-        if not file_path.exists():
-            raise FileNotFoundError(f"File not found: {file_path}")
-        
-        # Get file extension
-        extension = self.get_file_extension(file_path)
-        
-        # Check if format is supported
-        if not self.is_supported_format(file_path):
-            raise ValueError(f"Unsupported file type: {extension}")
-        
-        logger.info(f"Loading document: {file_path} (format: {extension})")
-        
+        return self.get_file_extension(file_path) in self.supported_extensions
+
+    def get_supported_extensions(self) -> List[str]:
+        return sorted(self.supported_extensions)
+
+    def _load_xlsx(self, file_path: Path) -> List["Document"]:
+        """Load .xlsx workbooks via lightweight openpyxl without requiring PyTorch/OCR."""
+        import openpyxl
+        from langchain_core.documents import Document
+
+        workbook = openpyxl.load_workbook(str(file_path), data_only=True, read_only=True)
+        documents: List[Document] = []
         try:
-            # Get the appropriate loader
-            loader_class = self.loaders[extension]
-            
-            # Special handling for different file types
-            if extension in ["csv"]:
-                # For CSV files, we might want to specify encoding
-                loader = loader_class(str(file_path), encoding="utf-8")
-            else:
-                # Standard loading for other formats
-                loader = loader_class(str(file_path))
-            
-            # Load the document
+            for sheet_name in workbook.sheetnames:
+                sheet = workbook[sheet_name]
+                rows: List[str] = []
+                for row in sheet.iter_rows(values_only=True):
+                    if any(cell is not None for cell in row):
+                        rows.append(" | ".join("" if cell is None else str(cell) for cell in row))
+                if rows:
+                    documents.append(
+                        Document(
+                            page_content="\n".join(rows),
+                            metadata={"sheet": sheet_name},
+                        )
+                    )
+        finally:
+            workbook.close()
+        return documents
+
+    def _build_loader(self, file_path: Path, extension: str):
+        # Lazy imports keep lightweight environments and tests fast.
+        from langchain_community.document_loaders import (
+            CSVLoader,
+            Docx2txtLoader,
+            PyPDFLoader,
+            TextLoader,
+        )
+
+        if extension == "pdf":
+            return PyPDFLoader(str(file_path))
+        if extension in {"docx", "doc"}:
+            return Docx2txtLoader(str(file_path))
+        if extension == "csv":
+            return CSVLoader(str(file_path), encoding="utf-8")
+        if extension == "xls":
+            try:
+                from langchain_community.document_loaders import UnstructuredExcelLoader
+            except ImportError as exc:
+                raise RuntimeError(
+                    "Legacy .xls files require optional 'unstructured' dependencies; convert to .xlsx or install requirements.txt."
+                ) from exc
+            return UnstructuredExcelLoader(str(file_path))
+        if extension in self.text_formats:
+            return TextLoader(str(file_path), encoding="utf-8", autodetect_encoding=True)
+        raise ValueError(f"Unsupported file type: {extension}")
+
+    def load_document(self, file_path: Union[str, Path]) -> List["Document"]:
+        path = Path(file_path)
+        if not path.exists():
+            raise FileNotFoundError(f"File not found: {path}")
+
+        extension = self.get_file_extension(path)
+        if not self.is_supported_format(path):
+            raise ValueError(f"Unsupported file type: {extension}")
+
+        raw_bytes = path.read_bytes()
+        content_hash = compute_sha256(raw_bytes)
+        file_size = len(raw_bytes)
+
+        logger.info("Loading document: %s (format: %s, %d bytes)", path.name, extension, file_size)
+
+        if extension == "xlsx":
+            documents = self._load_xlsx(path)
+        else:
+            loader = self._build_loader(path, extension)
             documents = loader.load()
-            
-            # Add metadata about the file
-            for doc in documents:
-                doc.metadata.update({
-                    "source": str(file_path),
+
+        for doc in documents:
+            doc.metadata.update(
+                {
+                    "source": path.name,
                     "file_type": extension,
-                    "file_name": file_path.name,
-                    "file_size": file_path.stat().st_size if file_path.exists() else 0,
-                })
-            
-            logger.info(f"Successfully loaded {len(documents)} document chunks from {file_path}")
+                    "file_name": path.name,
+                    "file_size": file_size,
+                    "content_hash": content_hash,
+                }
+            )
+
+        logger.info("Loaded %d document section(s) from %s", len(documents), path.name)
+        return documents
+
+    def load_bytes(self, content: bytes, filename: str, mime_type: str = "application/octet-stream") -> List["Document"]:
+        """Safely persist raw bytes to a temp file, parse them, and delete the temp file."""
+        safe_name = sanitize_filename(filename)
+        extension = self.get_file_extension(safe_name)
+
+        if not self.is_supported_format(safe_name):
+            raise ValueError(f"Unsupported file type: .{extension or 'unknown'}")
+
+        stem = Path(safe_name).stem[:40] or "upload"
+        content_hash = compute_sha256(content)
+
+        tmp_path = None
+        try:
+            with tempfile.NamedTemporaryFile(
+                delete=False,
+                suffix=f".{extension}",
+                prefix=f"rm_{stem}_",
+            ) as tmp_file:
+                tmp_file.write(content)
+                tmp_path = tmp_file.name
+
+            documents = self.load_document(tmp_path)
+            for doc in documents:
+                doc.metadata.update(
+                    {
+                        "source": safe_name,
+                        "original_filename": safe_name,
+                        "file_name": safe_name,
+                        "upload_size": len(content),
+                        "upload_type": mime_type,
+                        "content_hash": content_hash,
+                    }
+                )
             return documents
-            
-        except Exception as e:
-            logger.error(f"Error loading document {file_path}: {str(e)}")
-            raise Exception(f"Failed to load document {file_path}: {str(e)}")
-    
-    def load_multiple_documents(self, file_paths: List[Union[str, Path]]) -> List[Document]:
-        """
-        Load multiple documents from a list of file paths
-        
-        Args:
-            file_paths: List of paths to document files
-            
-        Returns:
-            List[Document]: Combined list of loaded document chunks
-        """
-        all_documents = []
-        failed_files = []
-        
+        finally:
+            if tmp_path:
+                try:
+                    os.unlink(tmp_path)
+                except OSError:
+                    logger.warning("Could not remove temporary file: %s", tmp_path)
+
+    def load_multiple_documents(self, file_paths: List[Union[str, Path]]) -> List["Document"]:
+        all_documents: List["Document"] = []
+        failed_files: List[str] = []
+
         for file_path in file_paths:
             try:
-                documents = self.load_document(file_path)
-                all_documents.extend(documents)
-            except Exception as e:
-                logger.warning(f"Failed to load {file_path}: {str(e)}")
+                all_documents.extend(self.load_document(file_path))
+            except Exception as exc:
+                logger.warning("Failed to load %s: %s", file_path, exc)
                 failed_files.append(str(file_path))
-        
+
         if failed_files:
-            logger.warning(f"Failed to load {len(failed_files)} files: {failed_files}")
-        
-        logger.info(f"Successfully loaded {len(all_documents)} total document chunks from {len(file_paths) - len(failed_files)} files")
+            logger.warning("Failed to load %d file(s): %s", len(failed_files), failed_files)
+
         return all_documents
-    
-    def load_directory(self, directory_path: Union[str, Path], recursive: bool = True) -> List[Document]:
-        """
-        Load all supported documents from a directory
-        
-        Args:
-            directory_path: Path to the directory
-            recursive: Whether to search subdirectories recursively
-            
-        Returns:
-            List[Document]: Combined list of loaded document chunks
-        """
-        directory_path = Path(directory_path)
-        
-        if not directory_path.exists() or not directory_path.is_dir():
-            raise ValueError(f"Invalid directory path: {directory_path}")
-        
-        # Find all supported files
-        pattern = "**/*" if recursive else "*"
-        all_files = []
-        
-        for file_path in directory_path.glob(pattern):
-            if file_path.is_file() and self.is_supported_format(file_path):
-                all_files.append(file_path)
-        
-        logger.info(f"Found {len(all_files)} supported files in {directory_path}")
-        
-        # Load all found files
-        return self.load_multiple_documents(all_files)
-    
-    def get_supported_extensions(self) -> List[str]:
-        """Get list of all supported file extensions"""
-        return list(self.loaders.keys())
-    
+
     def get_document_info(self, file_path: Union[str, Path]) -> Dict[str, Any]:
-        """
-        Get basic information about a document without loading it
-        
-        Args:
-            file_path: Path to the document file
-            
-        Returns:
-            Dict containing file information
-        """
-        file_path = Path(file_path)
-        
-        if not file_path.exists():
+        path = Path(file_path)
+        if not path.exists():
             return {"error": "File not found"}
-        
-        extension = self.get_file_extension(file_path)
-        
+        extension = self.get_file_extension(path)
         return {
-            "file_name": file_path.name,
-            "file_path": str(file_path),
+            "file_name": path.name,
+            "file_path": str(path),
             "file_extension": extension,
-            "file_size": file_path.stat().st_size,
-            "is_supported": self.is_supported_format(file_path),
-            "loader_type": self.loaders.get(extension, "Unsupported").__name__ if extension in self.loaders else "Unsupported"
+            "file_size": path.stat().st_size,
+            "is_supported": self.is_supported_format(path),
         }
 
 
-# Convenience function for quick document loading
-def load_document(file_path: Union[str, Path]) -> List[Document]:
-    """
-    Convenience function to load a single document
-    
-    Args:
-        file_path: Path to the document file
-        
-    Returns:
-        List[Document]: Loaded document chunks
-    """
-    loader = MultiFormatDocumentLoader()
-    return loader.load_document(file_path)
+def load_document(file_path: Union[str, Path]) -> List["Document"]:
+    return MultiFormatDocumentLoader().load_document(file_path)
 
 
-# Backward compatibility alias
 MultiModalDocumentLoader = MultiFormatDocumentLoader
-
-
-# Example usage and testing
-if __name__ == "__main__":
-    # Create loader instance
-    loader = MultiFormatDocumentLoader()
-    
-    # Print supported extensions
-    print("Supported file extensions:")
-    print(loader.get_supported_extensions())
-    
-    # Example usage (uncomment to test with actual files)
-    # documents = loader.load_document("sample.pdf")
-    # print(f"Loaded {len(documents)} documents")

@@ -1,147 +1,242 @@
-"""
-Document processing module for the Advanced RAG application
-"""
-import streamlit as st
+"""Streamlit-free ingestion service with SHA-256 deduplication and persistent ChromaDB."""
+import logging
+import os
+import shutil
 import time
-from langchain.text_splitter import CharacterTextSplitter
-from langchain_chroma import Chroma
-from langchain_openai import OpenAIEmbeddings
+from dataclasses import dataclass
+from typing import Any, Callable, List, Optional
 
-from config import CHUNK_SIZE, CHUNK_OVERLAP, CHROMA_COLLECTION_NAME, CHROMA_PERSIST_DIR
-from utils import get_file_key
-from ui_components import render_file_analysis
+from config import (
+    CHROMA_COLLECTION_NAME,
+    CHROMA_PERSIST_DIR,
+    CHUNK_OVERLAP,
+    CHUNK_SIZE,
+    OPENAI_EMBEDDING_MODEL,
+    RETRIEVAL_TOP_K,
+)
+from multimodal_loader import MultiFormatDocumentLoader, compute_sha256, sanitize_filename
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class IngestionResult:
+    filename: str
+    content_hash: str
+    chunks_added: int
+    skipped_duplicate: bool
+    total_chunks_in_store: int
+
+
+def default_text_splitter(documents: List[Any], chunk_size: int = CHUNK_SIZE, chunk_overlap: int = CHUNK_OVERLAP):
+    """Split documents while preserving each source document's original metadata."""
+    from langchain_text_splitters import RecursiveCharacterTextSplitter
+
+    splitter = RecursiveCharacterTextSplitter.from_tiktoken_encoder(
+        chunk_size=chunk_size,
+        chunk_overlap=chunk_overlap,
+    )
+    splits = splitter.split_documents(documents)
+    total = len(splits)
+    for idx, split in enumerate(splits):
+        split.metadata.update(
+            {
+                "chunk_id": idx,
+                "total_chunks": total,
+                "chunk_size": len(split.page_content),
+            }
+        )
+    return splits
+
+
+class IngestionService:
+    """Framework-agnostic document ingestion pipeline backed by ChromaDB."""
+
+    def __init__(
+        self,
+        loader: Optional[MultiFormatDocumentLoader] = None,
+        collection_name: str = CHROMA_COLLECTION_NAME,
+        persist_dir: str = CHROMA_PERSIST_DIR,
+        chunk_size: int = CHUNK_SIZE,
+        chunk_overlap: int = CHUNK_OVERLAP,
+        top_k: int = RETRIEVAL_TOP_K,
+        embedding_function: Any = None,
+        vector_store: Any = None,
+        splitter_fn: Callable[..., List[Any]] = default_text_splitter,
+    ):
+        self.loader = loader or MultiFormatDocumentLoader()
+        self.collection_name = collection_name
+        self.persist_dir = persist_dir
+        self.chunk_size = chunk_size
+        self.chunk_overlap = chunk_overlap
+        self.top_k = top_k
+        self._embedding_function = embedding_function
+        self._vector_store = vector_store
+        self._splitter_fn = splitter_fn
+
+    def _get_embeddings(self):
+        if self._embedding_function is None:
+            from langchain_openai import OpenAIEmbeddings
+
+            self._embedding_function = OpenAIEmbeddings(model=OPENAI_EMBEDDING_MODEL)
+        return self._embedding_function
+
+    def get_vector_store(self):
+        if self._vector_store is None:
+            from langchain_chroma import Chroma
+
+            self._vector_store = Chroma(
+                collection_name=self.collection_name,
+                embedding_function=self._get_embeddings(),
+                persist_directory=self.persist_dir,
+            )
+        return self._vector_store
+
+    def get_retriever(self, k: Optional[int] = None):
+        store = self.get_vector_store()
+        return store.as_retriever(search_kwargs={"k": k or self.top_k})
+
+    def count_chunks(self) -> int:
+        if self._vector_store is None and not os.path.exists(self.persist_dir):
+            return 0
+        try:
+            store = self.get_vector_store()
+            result = store.get(include=[])
+            return len(result.get("ids", []))
+        except Exception as exc:
+            logger.warning("Unable to count indexed chunks: %s", exc)
+            return 0
+
+    def has_content_hash(self, content_hash: str) -> bool:
+        if self._vector_store is None and not os.path.exists(self.persist_dir):
+            return False
+        try:
+            store = self.get_vector_store()
+            existing = store.get(where={"content_hash": content_hash}, limit=1, include=[])
+            return len(existing.get("ids", [])) > 0
+        except Exception as exc:
+            logger.warning("Hash deduplication lookup failed: %s", exc)
+            return False
+
+    def ingest_bytes(
+        self,
+        content: bytes,
+        filename: str,
+        mime_type: str = "application/octet-stream",
+    ) -> IngestionResult:
+        safe_name = sanitize_filename(filename)
+        content_hash = compute_sha256(content)
+
+        # Validate extension before touching the vector store.
+        if not self.loader.is_supported_format(safe_name):
+            ext = self.loader.get_file_extension(safe_name)
+            raise ValueError(f"Unsupported file type: .{ext or 'unknown'}")
+
+        if self.has_content_hash(content_hash):
+            logger.info("Skipping duplicate document %s (sha256=%s...)", safe_name, content_hash[:12])
+            return IngestionResult(
+                filename=safe_name,
+                content_hash=content_hash,
+                chunks_added=0,
+                skipped_duplicate=True,
+                total_chunks_in_store=self.count_chunks(),
+            )
+
+        documents = self.loader.load_bytes(content, safe_name, mime_type=mime_type)
+        chunks = self._splitter_fn(documents, chunk_size=self.chunk_size, chunk_overlap=self.chunk_overlap)
+        for chunk in chunks:
+            chunk.metadata["content_hash"] = content_hash
+
+        if chunks:
+            store = self.get_vector_store()
+            store.add_documents(chunks)
+
+        return IngestionResult(
+            filename=safe_name,
+            content_hash=content_hash,
+            chunks_added=len(chunks),
+            skipped_duplicate=False,
+            total_chunks_in_store=self.count_chunks(),
+        )
+
+    def ingest_file_path(self, file_path: str) -> IngestionResult:
+        with open(file_path, "rb") as handle:
+            content = handle.read()
+        return self.ingest_bytes(content, os.path.basename(file_path))
+
+    def clear(self) -> None:
+        if self._vector_store is not None and hasattr(self._vector_store, "delete_collection"):
+            try:
+                self._vector_store.delete_collection()
+            except Exception as exc:
+                logger.warning("Failed to delete Chroma collection cleanly: %s", exc)
+        self._vector_store = None
+        if os.path.isdir(self.persist_dir):
+            # Remove contents rather than the directory itself so Docker named-volume mount points stay intact.
+            for entry in os.listdir(self.persist_dir):
+                target = os.path.join(self.persist_dir, entry)
+                if os.path.isdir(target) and not os.path.islink(target):
+                    shutil.rmtree(target)
+                else:
+                    os.unlink(target)
+        elif os.path.exists(self.persist_dir):
+            os.unlink(self.persist_dir)
 
 
 class DocumentProcessor:
-    """Processes documents and creates embeddings for the vector database"""
-    
+    """Backwards-compatible Streamlit wrapper delegating to IngestionService."""
+
     def __init__(self, document_loader):
         self.document_loader = document_loader
-        self.embedding_function = OpenAIEmbeddings()
-    
+        self.service = IngestionService(loader=document_loader.base_loader)
+
     def process_file(self, user_file):
-        """
-        Processes an uploaded file and creates embeddings
-        Returns retriever or None if processing fails
-        """
+        import streamlit as st
+        from ui_components import render_file_analysis
+        from utils import get_file_key
+
         if user_file is None:
             return None
-        
-        # Check if file already processed
+
         current_file_key = get_file_key(user_file)
-        if st.session_state.get('processed_file') == current_file_key:
-            return st.session_state.get('retriever')
-        
+        if st.session_state.get("processed_file") == current_file_key and st.session_state.get("retriever"):
+            return st.session_state.get("retriever")
+
         try:
-            return self._process_new_file(user_file, current_file_key)
-        except Exception as e:
-            st.error(f"❌ Error processing file: {str(e)}")
-            st.info("💡 Please make sure your file is in a supported format and try again.")
-            return None
-    
-    def _process_new_file(self, user_file, current_file_key):
-        """Processes a new file that hasn't been processed before"""
-        # Get file info and display analysis
-        file_info = self.document_loader.get_upload_info(user_file)
-        render_file_analysis(file_info)
-        
-        # Check if file type is supported
-        if not file_info['is_supported']:
-            st.error(f"❌ Unsupported file type: .{file_info['extension']}")
-            st.info(f"📋 Supported formats: {self.document_loader.get_supported_extensions_display()}")
-            return None
-        
-        # Process the file
-        return self._execute_processing_pipeline(user_file, file_info, current_file_key)
-    
-    def _execute_processing_pipeline(self, user_file, file_info, current_file_key):
-        """Runs the complete processing pipeline"""
-        st.markdown("### 🔄 Processing Status")
-        
-        # Initialize progress tracking
-        progress_bar = st.progress(0)
-        status_text = st.empty()
-        
-        try:
-            # Step 1: Load document
-            status_text.text("🔄 Loading document...")
-            progress_bar.progress(25)
-            documents = self.document_loader.load_uploaded_file(user_file)
-            
-            # Step 2: Extract content
-            status_text.text("🔍 Extracting content...")
+            file_info = self.document_loader.get_upload_info(user_file)
+            render_file_analysis(file_info)
+
+            if not file_info["is_supported"]:
+                st.error(f"❌ Unsupported file type: .{file_info['extension']}")
+                st.info(f"📋 Supported formats: {self.document_loader.get_supported_extensions_display()}")
+                return None
+
+            progress_bar = st.progress(0)
+            status_text = st.empty()
+            status_text.text("🔄 Parsing, deduplicating, and indexing document...")
             progress_bar.progress(50)
-            st.success(f"✅ Successfully extracted content from {file_info['filename']}")
-            
-            # Step 3: Split into chunks
-            progress_bar.progress(75)
-            status_text.text("✂️ Splitting into chunks...")
-            doc_splits = self._create_document_chunks(documents)
-            
-            # Step 4: Create embeddings
-            progress_bar.progress(90)
-            status_text.text("🧠 Creating embeddings...")
-            chroma_db = self._create_vector_database(doc_splits)
-            
-            # Step 5: Complete
+
+            result = self.service.ingest_bytes(
+                content=user_file.getvalue(),
+                filename=user_file.name,
+                mime_type=getattr(user_file, "type", "application/octet-stream"),
+            )
+
             progress_bar.progress(100)
-            status_text.text("✅ Processing complete!")
-            
-            # Clean up UI
-            time.sleep(1)
+            if result.skipped_duplicate:
+                st.info(f"♻️ `{result.filename}` is already indexed (SHA-256 match) — skipped re-embedding.")
+            else:
+                st.success(f"✅ Indexed {result.chunks_added} chunk(s) from {result.filename}.")
+
+            time.sleep(0.3)
             progress_bar.empty()
             status_text.empty()
-            
-            # Store in session state
-            retriever = chroma_db.as_retriever()
+
+            retriever = self.service.get_retriever()
             st.session_state.processed_file = current_file_key
             st.session_state.retriever = retriever
-            
-            # Debug: Confirm retriever creation and test it
-            print(f"Retriever created successfully: {retriever is not None}")
-            print(f"Session state updated with file key: {current_file_key}")
-            
-            # Test the retriever with a simple query
-            try:
-                test_docs = retriever.invoke("test")
-                print(f"Retriever test successful - found {len(test_docs)} documents")
-            except Exception as test_error:
-                print(f"Retriever test failed: {test_error}")
-            
             return retriever
-            
-        except Exception as e:
-            progress_bar.empty()
-            status_text.empty()
-            raise e
-    
-    def _create_document_chunks(self, documents):
-        """Splits documents into smaller chunks"""
-        document_texts = [doc.page_content for doc in documents]
-        
-        splitter = CharacterTextSplitter.from_tiktoken_encoder(
-            chunk_size=CHUNK_SIZE, 
-            chunk_overlap=CHUNK_OVERLAP
-        )
-        doc_splits = splitter.create_documents(document_texts)
-        
-        # Add metadata
-        for i, split in enumerate(doc_splits):
-            original_doc_index = min(i, len(documents) - 1)
-            split.metadata.update(documents[original_doc_index].metadata)
-            split.metadata.update({
-                "chunk_id": i,
-                "total_chunks": len(doc_splits),
-                "chunk_size": len(split.page_content)
-            })
-        
-        return doc_splits
-    
-    def _create_vector_database(self, doc_splits):
-        """Creates a ChromaDB vector database from document chunks"""
-        return Chroma.from_documents(
-            documents=doc_splits, 
-            collection_name=CHROMA_COLLECTION_NAME, 
-            embedding=self.embedding_function,
-            persist_directory=CHROMA_PERSIST_DIR
-        )
+        except Exception as exc:
+            st.error(f"❌ Error processing file: {exc}")
+            st.info("💡 Please verify the file format and API keys, then try again.")
+            return None

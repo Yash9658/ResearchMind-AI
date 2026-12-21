@@ -1,39 +1,21 @@
-"""
-State management for LangGraph RAG workflow
+"""State schema for the ResearchMind-AI LangGraph RAG workflow."""
+from typing import Any, Dict, List, Optional, TypedDict
 
-This module defines the state structure used throughout the LangGraph RAG
-workflow. The GraphState tracks all the information needed as the system
-processes questions and generates answers.
 
-The state includes:
-- Question and answer data
-- Document retrieval results
-- Search method tracking
-- Evaluation scores and metrics
-- Error handling information
+class GraphState(TypedDict, total=False):
+    """State passed between LangGraph nodes."""
 
-This state management approach is essential for LangGraph RAG implementations,
-providing clear data flow and enabling complex workflow orchestration.
-"""
-from typing import List, TypedDict, Optional, Dict, Any
-
-class GraphState(TypedDict):
-    """
-    State structure for LangGraph RAG workflow
-    
-    This defines all the data that flows through the LangGraph RAG pipeline.
-    Each step in the workflow can read from and write to this state, allowing
-    for complex decision-making and proper error handling.
-    
-    Used throughout the RAG workflow to maintain context and enable
-    conditional logic based on processing results.
-    """
-    
     question: str
     solution: str
     online_search: bool
-    documents: List[str]
-    search_method: Optional[str]  # 'documents' or 'online'
-    document_evaluations: Optional[List[Dict[str, Any]]]  # Store document evaluation results
-    document_relevance_score: Optional[Dict[str, Any]]  # Store document relevance check
-    question_relevance_score: Optional[Dict[str, Any]]  # Store question relevance check
+    documents: List[Any]
+    search_method: Optional[str]  # "documents" | "online" | "hybrid"
+    document_evaluations: List[Dict[str, Any]]
+    document_relevance_score: Optional[Any]
+    question_relevance_score: Optional[Any]
+    citations: List[Dict[str, Any]]
+    generation_attempts: int
+    web_search_attempts: int
+    grounding_status: Optional[str]  # "grounded" | "ungrounded_max_retries" | "insufficient_context" | "not_addressed"
+    next_action: Optional[str]
+    error: Optional[str]

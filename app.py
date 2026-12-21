@@ -59,7 +59,9 @@ def handle_question_processing(question):
             search_method = result.get('search_method', 'Unknown')
             online_search = result.get('online_search', False)
             
-            if search_method == 'online' or online_search:
+            if search_method == 'hybrid':
+                st.info("🔀 Hybrid Search Used (Documents + Web Fallback)")
+            elif search_method == 'online' or online_search:
                 st.info("🌐 Online Search Used")
             elif search_method == 'documents':
                 st.success("📄 Document Search Used")
@@ -174,11 +176,10 @@ def main():
     # Initialize session state and clear DB only once
     initialize_session_state()
     
-    # Clear ChromaDB only on first run
-    if 'db_cleared' not in st.session_state:
+    # Clear ChromaDB once per fresh session (fixed dead `not in session_state` check).
+    if not st.session_state.get("db_cleared"):
         clear_chroma_db()
         st.session_state.db_cleared = True
-        print("ChromaDB cleared on app startup")
     
     # Setup page and render UI
     setup_page_config()
@@ -193,9 +194,7 @@ def main():
         retriever = document_processor.process_file(user_file)
         if retriever:
             st.session_state.retriever = retriever
-            print(f"File processed, retriever stored in session state")
-        else:
-            print(f"File processing failed - no retriever created")
+            rag_workflow.set_retriever(retriever)
     
     # Handle user interactions
     handle_user_interaction(user_file)

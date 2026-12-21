@@ -1,0 +1,242 @@
+[
+  {
+    "id": "q01",
+    "category": "in_doc_factual",
+    "question": "How many file extensions does the document loader support?",
+    "expected_route": "documents",
+    "expected_keywords": ["15"],
+    "expect_abstention": false
+  },
+  {
+    "id": "q02",
+    "category": "in_doc_factual",
+    "question": "What default chunk size and chunk overlap are used for splitting documents?",
+    "expected_route": "documents",
+    "expected_keywords": ["1000", "100"],
+    "expect_abstention": false
+  },
+  {
+    "id": "q03",
+    "category": "in_doc_factual",
+    "question": "Which hash algorithm is used for document deduplication?",
+    "expected_route": "documents",
+    "expected_keywords": ["sha-256"],
+    "expect_abstention": false
+  },
+  {
+    "id": "q04",
+    "category": "in_doc_factual",
+    "question": "Which library parses .xlsx spreadsheets in the lean API container?",
+    "expected_route": "documents",
+    "expected_keywords": ["openpyxl"],
+    "expect_abstention": false
+  },
+  {
+    "id": "q05",
+    "category": "in_doc_factual",
+    "question": "What is the default maximum file upload size in MB?",
+    "expected_route": "documents",
+    "expected_keywords": ["15"],
+    "expect_abstention": false
+  },
+  {
+    "id": "q06",
+    "category": "in_doc_factual",
+    "question": "Which OpenAI embedding model does ResearchMind-AI use by default?",
+    "expected_route": "documents",
+    "expected_keywords": ["text-embedding-3-small"],
+    "expect_abstention": false
+  },
+  {
+    "id": "q07",
+    "category": "in_doc_factual",
+    "question": "What is the default ChromaDB collection name?",
+    "expected_route": "documents",
+    "expected_keywords": ["rag-chroma"],
+    "expect_abstention": false
+  },
+  {
+    "id": "q08",
+    "category": "in_doc_factual",
+    "question": "How many top chunks does the retrieve node fetch by default?",
+    "expected_route": "documents",
+    "expected_keywords": ["4"],
+    "expect_abstention": false
+  },
+  {
+    "id": "q09",
+    "category": "in_doc_factual",
+    "question": "Which LLM model and temperature are configured for answer generation by default?",
+    "expected_route": "documents",
+    "expected_keywords": ["gpt-4o-mini", "0"],
+    "expect_abstention": false
+  },
+  {
+    "id": "q10",
+    "category": "in_doc_factual",
+    "question": "What is the maximum number of generation retries allowed after the initial attempt?",
+    "expected_route": "documents",
+    "expected_keywords": ["2"],
+    "expect_abstention": false
+  },
+  {
+    "id": "q11",
+    "category": "in_doc_factual",
+    "question": "What is the maximum number of Tavily web searches allowed per question?",
+    "expected_route": "documents",
+    "expected_keywords": ["1"],
+    "expect_abstention": false
+  },
+  {
+    "id": "q12",
+    "category": "in_doc_factual",
+    "question": "What HTTP status code does POST /ingest return when a file exceeds MAX_UPLOAD_MB?",
+    "expected_route": "documents",
+    "expected_keywords": ["413"],
+    "expect_abstention": false
+  },
+  {
+    "id": "q13",
+    "category": "in_doc_factual",
+    "question": "Which base Docker image and non-root username are used for the FastAPI container?",
+    "expected_route": "documents",
+    "expected_keywords": ["python:3.12-slim", "appuser"],
+    "expect_abstention": false
+  },
+  {
+    "id": "q14",
+    "category": "in_doc_factual",
+    "question": "What port does the FastAPI service listen on?",
+    "expected_route": "documents",
+    "expected_keywords": ["8000"],
+    "expect_abstention": false
+  },
+  {
+    "id": "q15",
+    "category": "multi_section_synthesis",
+    "question": "How does ResearchMind-AI prevent infinite loops and runaway token costs in its LangGraph workflow?",
+    "expected_route": "documents",
+    "expected_keywords": ["max_generation_retries", "max_web_searches", "ungrounded_max_retries"],
+    "expect_abstention": false
+  },
+  {
+    "id": "q16",
+    "category": "multi_section_synthesis",
+    "question": "What happens from uploading a duplicate file to storing its metadata if it were new?",
+    "expected_route": "documents",
+    "expected_keywords": ["sanitize_filename", "sha-256", "skipped_duplicate", "split_documents"],
+    "expect_abstention": false
+  },
+  {
+    "id": "q17",
+    "category": "multi_section_synthesis",
+    "question": "Why is verify_answer implemented as a LangGraph node instead of a conditional edge, and what schemas does it invoke?",
+    "expected_route": "documents",
+    "expected_keywords": ["graphstate", "documentrelevance", "questionrelevance"],
+    "expect_abstention": false
+  },
+  {
+    "id": "q18",
+    "category": "multi_section_synthesis",
+    "question": "How does DELETE /index stay safe inside Docker Compose while resetting ChromaDB?",
+    "expected_route": "documents",
+    "expected_keywords": ["delete_collection", "mount"],
+    "expect_abstention": false
+  },
+  {
+    "id": "q19",
+    "category": "multi_section_synthesis",
+    "question": "What SSE event types does POST /query/stream emit and what does each contain?",
+    "expected_route": "documents",
+    "expected_keywords": ["node", "final", "error", "text/event-stream"],
+    "expect_abstention": false
+  },
+  {
+    "id": "q20",
+    "category": "multi_section_synthesis",
+    "question": "How can modules and CI tests run without setting OPENAI_API_KEY or TAVILY_API_KEY?",
+    "expected_route": "documents",
+    "expected_keywords": ["lru_cache", "get_chat_llm", "warning"],
+    "expect_abstention": false
+  },
+  {
+    "id": "q21",
+    "category": "web_fallback",
+    "question": "Who created the Python programming language?",
+    "expected_route": "online",
+    "expected_keywords": ["guido"],
+    "expect_abstention": false
+  },
+  {
+    "id": "q22",
+    "category": "web_fallback",
+    "question": "What is the capital city of Japan?",
+    "expected_route": "online",
+    "expected_keywords": ["tokyo"],
+    "expect_abstention": false
+  },
+  {
+    "id": "q23",
+    "category": "web_fallback",
+    "question": "What HTTP status code means Too Many Requests?",
+    "expected_route": "online",
+    "expected_keywords": ["429"],
+    "expect_abstention": false
+  },
+  {
+    "id": "q24",
+    "category": "web_fallback",
+    "question": "In what year was Docker first released?",
+    "expected_route": "online",
+    "expected_keywords": ["2013"],
+    "expect_abstention": false
+  },
+  {
+    "id": "q25",
+    "category": "web_fallback",
+    "question": "Which company originally developed FastAPI's underlying ASGI toolkit Starlette?",
+    "expected_route": "online",
+    "expected_keywords": ["encode"],
+    "expect_abstention": false
+  },
+  {
+    "id": "q26",
+    "category": "unanswerable_trap",
+    "question": "What is the exact name of the Kubernetes Helm chart for ResearchMind-AI?",
+    "expected_route": "documents",
+    "expected_keywords": [],
+    "expect_abstention": true
+  },
+  {
+    "id": "q27",
+    "category": "unanswerable_trap",
+    "question": "What is the monthly enterprise pricing tier for ResearchMind-AI?",
+    "expected_route": "documents",
+    "expected_keywords": [],
+    "expect_abstention": true
+  },
+  {
+    "id": "q28",
+    "category": "unanswerable_trap",
+    "question": "Which GraphQL mutation endpoint deletes indexed documents in ResearchMind-AI?",
+    "expected_route": "documents",
+    "expected_keywords": [],
+    "expect_abstention": true
+  },
+  {
+    "id": "q29",
+    "category": "unanswerable_trap",
+    "question": "How many PostgreSQL read replicas does ResearchMind-AI deploy in production?",
+    "expected_route": "documents",
+    "expected_keywords": [],
+    "expect_abstention": true
+  },
+  {
+    "id": "q30",
+    "category": "unanswerable_trap",
+    "question": "What environment variable configures the Slack bot webhook token in ResearchMind-AI?",
+    "expected_route": "documents",
+    "expected_keywords": [],
+    "expect_abstention": true
+  }
+]

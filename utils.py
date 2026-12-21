@@ -1,45 +1,41 @@
-"""
-Utility functions for the Advanced RAG application
-"""
-import shutil
+"""Utility functions for ResearchMind-AI."""
+import hashlib
 import os
-import streamlit as st
+import shutil
 from config import CHROMA_PERSIST_DIR
 
 
 def clear_chroma_db():
-    """Clear ChromaDB data directory for fresh start"""
+    """Clear persisted ChromaDB data directory for a fresh start."""
     if os.path.exists(CHROMA_PERSIST_DIR):
         shutil.rmtree(CHROMA_PERSIST_DIR)
-        print("Cleared existing ChromaDB data for fresh start")
 
 
 def initialize_session_state():
-    """Initialize Streamlit session state variables"""
-    if 'processed_file' not in st.session_state:
+    """Initialize Streamlit session state variables."""
+    import streamlit as st
+
+    if "processed_file" not in st.session_state:
         st.session_state.processed_file = None
-    if 'retriever' not in st.session_state:
+    if "retriever" not in st.session_state:
         st.session_state.retriever = None
-    if 'graph_instance' not in st.session_state:
+    if "graph_instance" not in st.session_state:
         st.session_state.graph_instance = None
-    if 'db_cleared' not in st.session_state:
+    if "db_cleared" not in st.session_state:
         st.session_state.db_cleared = False
 
 
 def get_file_key(uploaded_file):
-    """Generate unique key for uploaded file"""
+    """Generate a content-based SHA-256 key for an uploaded file."""
     if uploaded_file is None:
         return None
-    return f"{uploaded_file.name}_{uploaded_file.size}"
+    return hashlib.sha256(uploaded_file.getvalue()).hexdigest()
 
 
-def format_file_size(size_bytes):
-    """Format file size in human-readable format"""
+def format_file_size(size_bytes: int) -> str:
+    """Format file size in human-readable units."""
     if size_bytes >= 1024 * 1024:
-        size_mb = size_bytes / (1024 * 1024)
-        return f"{size_mb:.2f} MB"
-    elif size_bytes >= 1024:
-        size_kb = size_bytes / 1024
-        return f"{size_kb:.1f} KB"
-    else:
-        return f"{size_bytes} bytes"
+        return f"{size_bytes / (1024 * 1024):.2f} MB"
+    if size_bytes >= 1024:
+        return f"{size_bytes / 1024:.1f} KB"
+    return f"{size_bytes} bytes"

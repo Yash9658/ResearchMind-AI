@@ -59,6 +59,9 @@ Thumbs.db
 .coverage
 htmlcov/
 
+# Local evaluation outputs
+eval/results.json
+
 # Build
 build/
 dist/
