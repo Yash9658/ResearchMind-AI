@@ -182,6 +182,24 @@ python eval/run_eval.py
 
 Results are written locally to `eval/results.json` (gitignored) and printed as a Markdown table.
 
+### Verified Live Benchmark (`gemini-3.5-flash-lite`, `30 / 30` questions)
+
+| Metric | Vanilla RAG | Agentic LangGraph RAG |
+| --- | ---: | ---: |
+| Questions evaluated | `30` | `30` |
+| **Mean keyword recall** | `77.00%` | **`88.67%` (`+11.67 pp`)** |
+| **Grounding pass rate** | N/A *(no verifier)* | **`90.00%`** |
+| **Unanswerable trap abstention** | `20.00%` | **`60.00%` (`3×`)** |
+| Expected route accuracy | `80.00%` *(always `"documents"`)* | `32.00%` |
+| `p50` latency (ms) | `1,355.5` | `10,821.7` |
+| `p95` latency (ms) | `5,981.0` | `27,848.2` |
+
+**Key Diagnostic Findings:**
+- **Web fallback accuracy (`q21–q25`):** `5/5` routed to `online` with cited sources (vs. `0/5` in Vanilla RAG).
+- **Over-eager hybrid routing (`q01–q20`):** `17/20` in-doc questions triggered `hybrid` web search because the tiny 2-chunk corpus always returned both chunks and flagging *either* chunk irrelevant enabled fallback — explaining the `32%` route accuracy and `~8×` `p50` latency overhead.
+- **Anti-hallucination nuance (`q26–q30`):** Every trap answer refused to invent features for this repo, though phrasing like `"no mention"` missed the substring matcher (and web fallback briefly surfaced unrelated projects sharing the `"ResearchMind"` name on `q27`/`q29`).
+- **API truncation:** One response per system (`q19` Vanilla, `q17` Agentic) returned a truncated output during the live free-tier run.
+
 ---
 
 ## Streamlit UI Screenshots
