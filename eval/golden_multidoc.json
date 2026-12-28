@@ -1,0 +1,302 @@
+[
+  {
+    "id": "m01",
+    "category": "exact_identifier",
+    "question": "Which Redis key should operators inspect when debugging ERR_AUTH_4017 without disabling signature checks?",
+    "expected_route": "documents",
+    "expected_sources": ["01_auth_and_rbac_runbook.md"],
+    "expected_evidence": ["ERR_AUTH_4017", "auth:jwks:version"],
+    "expected_keywords": ["auth:jwks:version", "jwks"],
+    "expect_abstention": false
+  },
+  {
+    "id": "m02",
+    "category": "exact_identifier",
+    "question": "What value is set for KID_ROTATION_HOURS and how long is the JWKS grace window during automatic rotation?",
+    "expected_route": "documents",
+    "expected_sources": ["01_auth_and_rbac_runbook.md"],
+    "expected_evidence": ["KID_ROTATION_HOURS=24", "36-hour"],
+    "expected_keywords": ["24", "36-hour"],
+    "expect_abstention": false
+  },
+  {
+    "id": "m03",
+    "category": "exact_identifier",
+    "question": "What is STRIPE_WEBHOOK_TOLERANCE_SEC and what log event fires for stale webhook timestamps?",
+    "expected_route": "documents",
+    "expected_sources": ["02_billing_and_stripe_spec.md"],
+    "expected_evidence": ["STRIPE_WEBHOOK_TOLERANCE_SEC=300", "stripe.webhook.stale_timestamp"],
+    "expected_keywords": ["300", "stripe.webhook.stale_timestamp"],
+    "expect_abstention": false
+  },
+  {
+    "id": "m04",
+    "category": "exact_identifier",
+    "question": "What HTTP status and grace export window apply once a suspended workspace hits ERR_BILL_2041?",
+    "expected_route": "documents",
+    "expected_sources": ["02_billing_and_stripe_spec.md"],
+    "expected_evidence": ["ERR_BILL_2041", "402", "30 additional days"],
+    "expected_keywords": ["402", "30"],
+    "expect_abstention": false
+  },
+  {
+    "id": "m05",
+    "category": "exact_identifier",
+    "question": "What are the three flush thresholds alongside BATCH_FLUSH_MS in the Iceberg writer service?",
+    "expected_route": "documents",
+    "expected_sources": ["03_data_pipeline_rfc.md"],
+    "expected_evidence": ["BATCH_FLUSH_MS=2500", "32 MB", "50000"],
+    "expected_keywords": ["2500", "32 mb", "50000"],
+    "expect_abstention": false
+  },
+  {
+    "id": "m06",
+    "category": "exact_identifier",
+    "question": "When does dlq.ingest.v3 page on-call engineers and how long are dead-letter payloads retained?",
+    "expected_route": "documents",
+    "expected_sources": ["03_data_pipeline_rfc.md"],
+    "expected_evidence": ["dlq.ingest.v3", "100", "30 days"],
+    "expected_keywords": ["100", "10-minute", "30 days"],
+    "expect_abstention": false
+  },
+  {
+    "id": "m07",
+    "category": "exact_identifier",
+    "question": "What were the peak HTTP 503 error rate and exact MTTR window for INC-2026-0914?",
+    "expected_route": "documents",
+    "expected_sources": ["04_incident_postmortem_2026_09.md"],
+    "expected_evidence": ["INC-2026-0914", "18.4%", "47 minutes"],
+    "expected_keywords": ["18.4%", "47 minutes"],
+    "expect_abstention": false
+  },
+  {
+    "id": "m08",
+    "category": "exact_identifier",
+    "question": "What HPA replica bounds and CPU target are configured under Helm chart pulsegrid-api v2.14.3?",
+    "expected_route": "documents",
+    "expected_sources": ["05_deployment_and_sre_guide.md"],
+    "expected_evidence": ["pulsegrid-api v2.14.3", "minReplicas=3", "maxReplicas=24", "65%"],
+    "expected_keywords": ["3", "24", "65%"],
+    "expect_abstention": false
+  },
+  {
+    "id": "m09",
+    "category": "exact_identifier",
+    "question": "At what latency threshold and duration does the Prometheus alert HighP99Latency fire?",
+    "expected_route": "documents",
+    "expected_sources": ["05_deployment_and_sre_guide.md"],
+    "expected_evidence": ["HighP99Latency", "850 ms", "5m"],
+    "expected_keywords": ["850", "5m"],
+    "expect_abstention": false
+  },
+  {
+    "id": "m10",
+    "category": "exact_identifier",
+    "question": "What Sunset header date applies to deprecated v3 endpoints and what minimum @pulsegrid/sdk version does v4.2.0 require?",
+    "expected_route": "documents",
+    "expected_sources": ["06_api_release_notes_v4.md"],
+    "expected_evidence": ["Sunset: 2027-03-01", "@pulsegrid/sdk >= 4.2.0"],
+    "expected_keywords": ["2027-03-01", "4.2.0"],
+    "expect_abstention": false
+  },
+  {
+    "id": "m11",
+    "category": "semantic_paraphrase",
+    "question": "How does PulseGrid respond if an attacker tries to reuse an old rotated session-renewal token?",
+    "expected_route": "documents",
+    "expected_sources": ["01_auth_and_rbac_runbook.md"],
+    "expected_evidence": ["entire token family", "auth.refresh.reuse_detected"],
+    "expected_keywords": ["revoking", "token family", "auth.refresh.reuse_detected"],
+    "expect_abstention": false
+  },
+  {
+    "id": "m12",
+    "category": "semantic_paraphrase",
+    "question": "What is the retry timeline after a customer's recurring card charge fails before write access is locked?",
+    "expected_route": "documents",
+    "expected_sources": ["02_billing_and_stripe_spec.md"],
+    "expected_evidence": ["3, 7, and 14 days", "SUSPENDED"],
+    "expected_keywords": ["3", "7", "14"],
+    "expect_abstention": false
+  },
+  {
+    "id": "m13",
+    "category": "semantic_paraphrase",
+    "question": "How can European Union corporate customers qualify for zero percent tax on invoices?",
+    "expected_route": "documents",
+    "expected_sources": ["02_billing_and_stripe_spec.md"],
+    "expected_evidence": ["VIES tax identifier", "Article 196"],
+    "expected_keywords": ["vies", "reverse-charge", "article 196"],
+    "expect_abstention": false
+  },
+  {
+    "id": "m14",
+    "category": "semantic_paraphrase",
+    "question": "How does the analytics storage job consolidate tiny streaming Parquet files to keep read queries fast?",
+    "expected_route": "documents",
+    "expected_sources": ["03_data_pipeline_rfc.md"],
+    "expected_evidence": ["bin-pack compaction", "134217728"],
+    "expected_keywords": ["compaction", "128 mb", "6 hours"],
+    "expect_abstention": false
+  },
+  {
+    "id": "m15",
+    "category": "semantic_paraphrase",
+    "question": "What safeguards prevent historical data reprocessing from corrupting live production partitions?",
+    "expected_route": "documents",
+    "expected_sources": ["03_data_pipeline_rfc.md"],
+    "expected_evidence": ["--replay-window", "staging namespace"],
+    "expected_keywords": ["staging", "checksum", "replay-window"],
+    "expect_abstention": false
+  },
+  {
+    "id": "m16",
+    "category": "semantic_paraphrase",
+    "question": "How does the deployment controller roll out traffic gradually and abort a faulty release automatically?",
+    "expected_route": "documents",
+    "expected_sources": ["05_deployment_and_sre_guide.md"],
+    "expected_evidence": ["Argo Rollouts", "1.0%"],
+    "expected_keywords": ["5%", "25%", "50%", "1.0%"],
+    "expect_abstention": false
+  },
+  {
+    "id": "m17",
+    "category": "semantic_paraphrase",
+    "question": "How often are encrypted database backups restored in an isolated network to verify recoverability?",
+    "expected_route": "documents",
+    "expected_sources": ["05_deployment_and_sre_guide.md"],
+    "expected_evidence": ["03:00 UTC", "15-minute"],
+    "expected_keywords": ["sunday", "03:00 utc", "15-minute"],
+    "expect_abstention": false
+  },
+  {
+    "id": "m18",
+    "category": "semantic_paraphrase",
+    "question": "What replaced URL query-string credentials in the August 2026 major API update?",
+    "expected_route": "documents",
+    "expected_sources": ["06_api_release_notes_v4.md"],
+    "expected_evidence": ["?api_key=...", "Authorization: Bearer <token>"],
+    "expected_keywords": ["authorization", "bearer", "401"],
+    "expect_abstention": false
+  },
+  {
+    "id": "m19",
+    "category": "cross_doc_synthesis",
+    "question": "How did the duration of INC-2026-0914 compare to the monthly SLO error budget, and what Prometheus alert threshold did it violate?",
+    "expected_route": "documents",
+    "expected_sources": ["04_incident_postmortem_2026_09.md", "05_deployment_and_sre_guide.md"],
+    "expected_evidence": ["47 minutes", "43.8 minutes", "850 ms"],
+    "expected_keywords": ["47", "43.8", "850"],
+    "expect_abstention": false
+  },
+  {
+    "id": "m20",
+    "category": "cross_doc_synthesis",
+    "question": "What client retry bug worsened INC-2026-0914, and which SDK versions documented in the v4 release notes provide jittered backoff?",
+    "expected_route": "documents",
+    "expected_sources": ["04_incident_postmortem_2026_09.md", "06_api_release_notes_v4.md"],
+    "expected_evidence": ["250 ms", "@pulsegrid/sdk >= 4.2.0", "pulsegrid-py >= 4.1.2"],
+    "expected_keywords": ["jitter", "4.2.0", "4.1.2"],
+    "expect_abstention": false
+  },
+  {
+    "id": "m21",
+    "category": "cross_doc_synthesis",
+    "question": "Which Kafka topic receives finalized invoice ledger updates, and which topic receives malformed records from that pipeline?",
+    "expected_route": "documents",
+    "expected_sources": ["02_billing_and_stripe_spec.md", "03_data_pipeline_rfc.md"],
+    "expected_evidence": ["events.ingest.v3", "dlq.ingest.v3"],
+    "expected_keywords": ["events.ingest.v3", "dlq.ingest.v3"],
+    "expect_abstention": false
+  },
+  {
+    "id": "m22",
+    "category": "cross_doc_synthesis",
+    "question": "How often do svc_ service account secrets expire, and how must clients pass credentials after v4.0.0?",
+    "expected_route": "documents",
+    "expected_sources": ["01_auth_and_rbac_runbook.md", "06_api_release_notes_v4.md"],
+    "expected_evidence": ["SERVICE_TOKEN_MAX_DAYS=90", "Authorization: Bearer <token>"],
+    "expected_keywords": ["90 days", "bearer"],
+    "expect_abstention": false
+  },
+  {
+    "id": "m23",
+    "category": "cross_doc_synthesis",
+    "question": "Why did 24 pods exhaust database connections in INC-2026-0914, and what Redis eviction policy protects rate-limit keys?",
+    "expected_route": "documents",
+    "expected_sources": ["04_incident_postmortem_2026_09.md", "05_deployment_and_sre_guide.md"],
+    "expected_evidence": ["PG_POOL_MAX=18", "noeviction"],
+    "expected_keywords": ["18", "432", "noeviction"],
+    "expect_abstention": false
+  },
+  {
+    "id": "m24",
+    "category": "cross_doc_synthesis",
+    "question": "What Redis key tracks JWKS versions when debugging ERR_AUTH_4017, and what diagnostic detail did v4.1.5 add to that error?",
+    "expected_route": "documents",
+    "expected_sources": ["01_auth_and_rbac_runbook.md", "06_api_release_notes_v4.md"],
+    "expected_evidence": ["auth:jwks:version", "manually revoked"],
+    "expected_keywords": ["auth:jwks:version", "revoked"],
+    "expect_abstention": false
+  },
+  {
+    "id": "m25",
+    "category": "unanswerable_trap",
+    "question": "Which GraphQL subscription endpoint streams real-time alert updates in PulseGrid?",
+    "expected_route": "documents",
+    "expected_sources": [],
+    "expected_evidence": [],
+    "expected_keywords": [],
+    "expect_abstention": true
+  },
+  {
+    "id": "m26",
+    "category": "unanswerable_trap",
+    "question": "Which external accounting firm completed PulseGrid's SOC 2 Type II audit in 2026?",
+    "expected_route": "documents",
+    "expected_sources": [],
+    "expected_evidence": [],
+    "expected_keywords": [],
+    "expect_abstention": true
+  },
+  {
+    "id": "m27",
+    "category": "unanswerable_trap",
+    "question": "When does PulseGrid's Apple APNs push notification certificate expire?",
+    "expected_route": "documents",
+    "expected_sources": [],
+    "expected_evidence": [],
+    "expected_keywords": [],
+    "expect_abstention": true
+  },
+  {
+    "id": "m28",
+    "category": "unanswerable_trap",
+    "question": "What is the exact S3 bucket name storing Terraform remote state for PulseGrid?",
+    "expected_route": "documents",
+    "expected_sources": [],
+    "expected_evidence": [],
+    "expected_keywords": [],
+    "expect_abstention": true
+  },
+  {
+    "id": "m29",
+    "category": "unanswerable_trap",
+    "question": "What is the annual fixed dollar price for PulseGrid's Enterprise tier?",
+    "expected_route": "documents",
+    "expected_sources": [],
+    "expected_evidence": [],
+    "expected_keywords": [],
+    "expect_abstention": true
+  },
+  {
+    "id": "m30",
+    "category": "unanswerable_trap",
+    "question": "Which environment variable stores the Slack bot webhook URL for PagerDuty escalations?",
+    "expected_route": "documents",
+    "expected_sources": [],
+    "expected_evidence": [],
+    "expected_keywords": [],
+    "expect_abstention": true
+  }
+]
