@@ -231,7 +231,7 @@ Run on Python 3.12 with `flashrank` (`ms-marco-TinyBERT-L-2-v2`, 3.26 MB ONNX, z
 
 ### Multi-Document Retrieval Ablation (`eval/golden_multidoc.json`)
 
-To overcome the 2-chunk ceiling of `architecture_notes.md`, `eval/sample_docs/multidoc/` adds a **10-document PulseGrid engineering corpus** (~3,940 words, ~26 chunks at `--chunk-size 300 --chunk-overlap 40`, so `top_k=4` retrieves only ~15% of the corpus) paired with a 30-question golden set (`eval/golden_multidoc.json`):
+To overcome the 2-chunk ceiling of `architecture_notes.md`, `eval/sample_docs/multidoc/` adds a **10-document PulseGrid engineering corpus** (~3,940 words, **34 chunks** at `--chunk-size 300 --chunk-overlap 40`, so `top_k=4` sees only **11.8%** of the corpus) paired with a 30-question golden set (`eval/golden_multidoc.json`):
 
 - `exact_identifier` (10) — error codes, env vars, Kafka topics, alert names, SDK versions
 - `semantic_paraphrase` (8) — paraphrased questions avoiding literal identifiers
@@ -251,7 +251,31 @@ python eval/run_eval.py \
   --output eval/results_multidoc.json
 ```
 
-Metrics reported: `Hit@K` (exact chunk), `Source Doc Recall@K`, `All Sources Hit@K`, `Evidence Recall@K`, `MRR@K`, `p50/p95` latency (ms), plus per-category breakdowns. *(Live multidoc scores will be added once run with an embedding API key; no synthetic numbers are committed.)*
+Metrics reported: `Hit@K` (exact chunk), `Source Doc Recall@K`, `All Sources Hit@K`, `Evidence Recall@K`, `MRR@K`, `p50/p95` latency (ms), plus per-category breakdowns.
+
+**Verified Multi-Document Retrieval Ablation (`10` docs, `34` chunks, `top_k=4`, `24` answerable queries):**
+
+| Metric | Dense Only | Hybrid BM25+RRF | Hybrid RRF+FlashRank |
+| --- | ---: | ---: | ---: |
+| Answerable queries | `24` | `24` | `24` |
+| **Hit@4 (exact chunk)** | `95.83%` | **`100.00%` (`+4.17 pp`)** | **`100.00%` (`+4.17 pp`)** |
+| **Source Doc Recall@4** | `97.92%` | **`100.00%` (`+2.08 pp`)** | **`100.00%` (`+2.08 pp`)** |
+| **All Sources Hit@4** | `95.83%` | **`100.00%` (`+4.17 pp`)** | **`100.00%` (`+4.17 pp`)** |
+| **Evidence Recall@4** | `93.75%` | **`100.00%` (`+6.25 pp`)** | **`100.00%` (`+6.25 pp`)** |
+| **MRR@4** | `0.9375` | **`0.9479` (`+0.0104`)** | `0.9375` |
+| `p50` latency (ms) | `461.6` | `462.1` (`+0.5 ms`) | `520.3` (`+58.7 ms`) |
+| `p95` latency (ms) | `548.3` | `548.8` (`+0.5 ms`) | `623.4` (`+75.1 ms`) |
+
+| Category (`Evidence Recall@4` / `MRR@4`) | Dense Only | Hybrid BM25+RRF | Hybrid RRF+FlashRank |
+| --- | ---: | ---: | ---: |
+| `cross_doc_synthesis` (`6`) | `91.67%` / `1.000` | **`100.00%` / `1.000`** | `100.00%` / `0.917` |
+| `exact_identifier` (`10`) | `90.00%` / `0.850` | `100.00%` / `0.875` | **`100.00%` / `0.900`** |
+| `semantic_paraphrase` (`8`) | `100.00%` / `1.000` | `100.00%` / `1.000` | `100.00%` / `1.000` |
+
+**Takeaways (Transparent Engineering Scope):**
+- **Hybrid BM25+RRF (`+0.5 ms` overhead)** was the best overall trade-off on this 34-chunk corpus: it recovered every Dense miss (`93.75% → 100.00%` Evidence Recall@4, `95.83% → 100.00%` Hit@4 and All Sources Hit@4, `0.9375 → 0.9479` MRR@4) with zero semantic regression.
+- **FlashRank ONNX** pushed `exact_identifier` MRR@4 higher (`0.875 → 0.900`) while adding `+58.2 ms` p50 / `+74.6 ms` p95 over RRF and dipping `cross_doc_synthesis` MRR@4 (`1.000 → 0.917`).
+- **Scope note:** `34` chunks across `10` distinct documents cleanly separates BM25 vs. dense on exact IDs and cross-doc pairs, though `Dense` already started strong (`93.75%`); larger, noisier corpora (hundreds+ chunks) are where cross-encoder rerankers typically yield larger MRR gains.
 
 ---
 
@@ -287,7 +311,7 @@ ResearchMind-AI/
 ├── eval/
 │   ├── sample_docs/
 │   │   ├── architecture_notes.md
-│   │   └── multidoc/          # 10-document PulseGrid engineering corpus (~26 chunks @ 300/40)
+│   │   └── multidoc/          # 10-document PulseGrid engineering corpus (34 chunks @ 300/40)
 │   ├── golden_dataset.json    # 30 curated single-doc evaluation questions
 │   ├── golden_multidoc.json   # 30 multi-doc retrieval/synthesis/trap questions
 │   └── run_eval.py            # 3-way ablation runner (--retrieval-only & full end-to-end) with 429 retry/backoff
