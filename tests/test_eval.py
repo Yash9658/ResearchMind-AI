@@ -4,11 +4,15 @@ from pathlib import Path
 
 from eval.run_eval import (
     call_with_rate_limit_retry,
+    collect_doc_paths,
     compute_eval_summary,
+    compute_retrieval_summary,
     detect_abstention,
     format_markdown_table,
+    format_retrieval_markdown_table,
     percentile,
     score_keywords,
+    score_retrieval_item,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -115,3 +119,127 @@ def test_call_with_rate_limit_retry_backs_off_and_succeeds():
     assert result == "ok"
     assert calls["n"] == 2
     assert waits == [14.5]
+
+
+def test_multidoc_corpus_and_golden_dataset_integrity():
+    docs_dir = ROOT / "eval" / "sample_docs" / "multidoc"
+    doc_paths = collect_doc_paths(docs_dir=str(docs_dir), allowed_extensions=["md", "txt"])
+    assert len(doc_paths) == 10
+
+    docs_by_name = {path.name: path.read_text(encoding="utf-8").lower() for path in doc_paths}
+    dataset = json.loads((ROOT / "eval" / "golden_multidoc.json").read_text(encoding="utf-8"))
+    assert len(dataset) == 30
+    ids = [item["id"] for item in dataset]
+    assert len(set(ids)) == 30
+
+    categories = {}
+    for item in dataset:
+        assert item["question"].strip()
+        assert item["expected_route"] == "documents"
+        assert isinstance(item["expected_sources"], list)
+        assert isinstance(item["expected_evidence"], list)
+        assert isinstance(item["expected_keywords"], list)
+        assert isinstance(item["expect_abstention"], bool)
+        categories[item["category"]] = categories.get(item["category"], 0) + 1
+
+        if item["expect_abstention"]:
+            assert item["expected_sources"] == []
+            assert item["expected_evidence"] == []
+            continue
+
+        assert item["expected_sources"], f"{item['id']} missing expected_sources"
+        assert item["expected_evidence"], f"{item['id']} missing expected_evidence"
+        for src in item["expected_sources"]:
+            assert src in docs_by_name, f"{item['id']} references missing file {src}"
+
+        combined_sources = "\n\n".join(docs_by_name[src] for src in item["expected_sources"])
+        for ev in item["expected_evidence"]:
+            assert ev.lower() in combined_sources, (
+                f"{item['id']} evidence '{ev}' not found in {item['expected_sources']}"
+            )
+
+    assert categories == {
+        "exact_identifier": 10,
+        "semantic_paraphrase": 8,
+        "cross_doc_synthesis": 6,
+        "unanswerable_trap": 6,
+    }
+
+
+def test_retrieval_scoring_summary_and_table():
+    from types import SimpleNamespace
+
+    docs = [
+        SimpleNamespace(
+            page_content="Unrelated distractor mentioning Redis retries.",
+            metadata={"original_filename": "07_notification_service_design.md"},
+        ),
+        SimpleNamespace(
+            page_content="Debug ERR_AUTH_4017 via Redis key auth:jwks:version.",
+            metadata={"original_filename": "01_auth_and_rbac_runbook.md"},
+        ),
+        SimpleNamespace(
+            page_content="API v4.1.5 explains when ERR_AUTH_4017 was manually revoked.",
+            metadata={"original_filename": "06_api_release_notes_v4.md"},
+        ),
+    ]
+
+    item_score = score_retrieval_item(
+        docs,
+        expected_sources=["01_auth_and_rbac_runbook.md", "06_api_release_notes_v4.md"],
+        expected_evidence=["auth:jwks:version", "manually revoked"],
+    )
+    assert item_score["doc_recall_at_k"] == 1.0
+    assert item_score["all_sources_hit"] == 1.0
+    assert item_score["evidence_recall_at_k"] == 1.0
+    assert item_score["hit_at_k"] == 1.0
+    assert item_score["mrr"] == 0.5
+
+    records = [
+        {
+            "category": "exact_identifier",
+            "expect_abstention": False,
+            "latency_ms": 12.0,
+            **item_score,
+        },
+        {
+            "category": "semantic_paraphrase",
+            "expect_abstention": False,
+            "latency_ms": 20.0,
+            "doc_recall_at_k": 0.0,
+            "all_sources_hit": 0.0,
+            "evidence_recall_at_k": 0.5,
+            "hit_at_k": 0.0,
+            "mrr": 0.0,
+        },
+        {
+            "category": "unanswerable_trap",
+            "expect_abstention": True,
+            "latency_ms": 999.0,
+            "doc_recall_at_k": 0.0,
+            "all_sources_hit": 0.0,
+            "evidence_recall_at_k": 0.0,
+            "hit_at_k": 0.0,
+            "mrr": 0.0,
+        },
+    ]
+    summary = compute_retrieval_summary(records)
+    assert summary["total"] == 2
+    assert summary["hit_at_k"] == 0.5
+    assert summary["doc_recall_at_k"] == 0.5
+    assert summary["evidence_recall_at_k"] == 0.75
+    assert summary["mrr"] == 0.25
+    assert summary["p50_latency_ms"] == 16.0
+    assert set(summary["by_category"]) == {"exact_identifier", "semantic_paraphrase"}
+
+    table = format_retrieval_markdown_table(
+        summary,
+        summary,
+        summary,
+        chunks_count=26,
+        doc_count=10,
+        top_k=4,
+    )
+    assert "Corpus: 10 document(s), 26 chunk(s), top_k=4" in table
+    assert "| Metric | Dense Only | Hybrid BM25+RRF | Hybrid RRF+FlashRank |" in table
+    assert "`exact_identifier`" in table

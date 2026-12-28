@@ -229,6 +229,30 @@ Run on Python 3.12 with `flashrank` (`ms-marco-TinyBERT-L-2-v2`, 3.26 MB ONNX, z
 
 </details>
 
+### Multi-Document Retrieval Ablation (`eval/golden_multidoc.json`)
+
+To overcome the 2-chunk ceiling of `architecture_notes.md`, `eval/sample_docs/multidoc/` adds a **10-document PulseGrid engineering corpus** (~3,940 words, ~26 chunks at `--chunk-size 300 --chunk-overlap 40`, so `top_k=4` retrieves only ~15% of the corpus) paired with a 30-question golden set (`eval/golden_multidoc.json`):
+
+- `exact_identifier` (10) — error codes, env vars, Kafka topics, alert names, SDK versions
+- `semantic_paraphrase` (8) — paraphrased questions avoiding literal identifiers
+- `cross_doc_synthesis` (6) — queries requiring evidence across **2 distinct documents**
+- `unanswerable_trap` (6) — plausible questions absent from all 10 documents
+
+Run the **zero-chat-LLM** 3-way retrieval ablation (`Dense Only` vs. `Hybrid BM25+RRF` vs. `Hybrid RRF+FlashRank`, reusing dense candidates per question to cut embedding calls by 67%):
+
+```bash
+export GOOGLE_API_KEY=...   # free tier (or OPENAI_API_KEY); no Tavily or chat LLM needed
+python eval/run_eval.py \
+  --docs-dir eval/sample_docs/multidoc \
+  --dataset eval/golden_multidoc.json \
+  --chunk-size 300 --chunk-overlap 40 --top-k 4 \
+  --retrieval-only \
+  --delay 1 \
+  --output eval/results_multidoc.json
+```
+
+Metrics reported: `Hit@K` (exact chunk), `Source Doc Recall@K`, `All Sources Hit@K`, `Evidence Recall@K`, `MRR@K`, `p50/p95` latency (ms), plus per-category breakdowns. *(Live multidoc scores will be added once run with an embedding API key; no synthetic numbers are committed.)*
+
 ---
 
 ## Streamlit UI Screenshots
@@ -261,9 +285,12 @@ ResearchMind-AI/
 │   ├── utils.py               # Volume-safe DB reset & SHA-256 file keys
 │   └── chains/                # Lazy @lru_cache LLM chains (llm, evaluate, generate, graders)
 ├── eval/
-│   ├── sample_docs/architecture_notes.md
-│   ├── golden_dataset.json    # 30 curated evaluation questions
-│   └── run_eval.py            # 3-way ablation runner (Dense vs. Hybrid vs. Agentic) with 429 retry/backoff
+│   ├── sample_docs/
+│   │   ├── architecture_notes.md
+│   │   └── multidoc/          # 10-document PulseGrid engineering corpus (~26 chunks @ 300/40)
+│   ├── golden_dataset.json    # 30 curated single-doc evaluation questions
+│   ├── golden_multidoc.json   # 30 multi-doc retrieval/synthesis/trap questions
+│   └── run_eval.py            # 3-way ablation runner (--retrieval-only & full end-to-end) with 429 retry/backoff
 ├── tests/                     # Pytest suite (loader, ingestion, workflow, API, eval)
 ├── Dockerfile                 # Multi-target python:3.12-slim (ui + api stages)
 ├── docker-compose.yml         # Runs api (:8000) + ui (:8501) with separate Chroma volumes

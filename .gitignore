@@ -30,6 +30,7 @@ data/
 .coverage
 htmlcov/
 eval/results.json
+eval/results*.json
 
 # Logs, IDEs & OS files
 *.log
