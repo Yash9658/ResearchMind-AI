@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 from eval.run_eval import (
+    call_with_rate_limit_retry,
     compute_eval_summary,
     detect_abstention,
     format_markdown_table,
@@ -98,3 +99,19 @@ def test_compute_eval_summary_and_markdown_table():
 
     table_3way = format_markdown_table(summary, summary, summary)
     assert "| Metric | Dense Vanilla RAG | Hybrid RRF Vanilla RAG | Agentic Hybrid LangGraph RAG |" in table_3way
+
+
+def test_call_with_rate_limit_retry_backs_off_and_succeeds():
+    waits = []
+    calls = {"n": 0}
+
+    def flaky():
+        calls["n"] += 1
+        if calls["n"] < 2:
+            raise RuntimeError("429 ResourceExhausted: Please retry in 12.5s.")
+        return "ok"
+
+    result = call_with_rate_limit_retry(flaky, max_retries=3, sleep_fn=waits.append)
+    assert result == "ok"
+    assert calls["n"] == 2
+    assert waits == [14.5]
