@@ -47,6 +47,8 @@ def test_scoring_helpers():
 
     assert detect_abstention("I could not find this detail in the document.")
     assert detect_abstention("That pricing tier is not mentioned.")
+    assert detect_abstention("There is no mention of Kubernetes in the provided document.")
+    assert detect_abstention("The architecture notes do not mention billing.")
     assert not detect_abstention("The enterprise tier costs $99/month.")
 
     assert percentile([], 50) == 0.0
@@ -93,3 +95,6 @@ def test_compute_eval_summary_and_markdown_table():
     table = format_markdown_table(summary, summary)
     assert "| Metric | Vanilla RAG | Agentic LangGraph RAG |" in table
     assert "Mean keyword recall" in table
+
+    table_3way = format_markdown_table(summary, summary, summary)
+    assert "| Metric | Dense Vanilla RAG | Hybrid RRF Vanilla RAG | Agentic Hybrid LangGraph RAG |" in table_3way

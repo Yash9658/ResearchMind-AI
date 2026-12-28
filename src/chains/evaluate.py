@@ -30,7 +30,7 @@ class EvaluateDocs(BaseModel):
 SYSTEM_PROMPT = """You are an expert document relevance evaluator for a RAG system.
 Assess whether the retrieved document chunk contains relevant information to answer the user's query.
 
-Score 'yes' if the chunk is topically aligned and useful for answering the query; score 'no' if off-topic or insufficient.
+Score 'yes' if the chunk directly supports or helps answer the query (even partially for multi-part questions); score 'no' if it is off-topic, merely mentions a similar name without answering the query, or comes from an unrelated project/entity.
 Also provide a 0.0-1.0 relevance_score, coverage_assessment, and missing_information."""
 
 EVALUATE_PROMPT = ChatPromptTemplate.from_messages(

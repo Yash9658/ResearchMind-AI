@@ -11,7 +11,13 @@ from fastapi.responses import RedirectResponse, StreamingResponse
 from pydantic import BaseModel, Field, field_validator
 
 from src.chains.llm import get_active_model_name, get_active_provider_or_none, get_google_api_key
-from src.config import CORS_ORIGINS, MAX_UPLOAD_MB, SUPPORTED_EXTENSIONS
+from src.config import (
+    CORS_ORIGINS,
+    HYBRID_SEARCH_ENABLED,
+    MAX_UPLOAD_MB,
+    RERANKER_PROVIDER,
+    SUPPORTED_EXTENSIONS,
+)
 from src.document_processor import IngestionService
 from src.multimodal_loader import sanitize_filename
 from src.rag_workflow import RAGPipeline
@@ -35,6 +41,7 @@ def _build_query_payload(result: Dict[str, Any], latency_ms: float) -> Dict[str,
     return {
         "answer": result.get("solution", ""),
         "search_method": result.get("search_method") or "documents",
+        "retrieval_mode": result.get("retrieval_mode"),
         "grounding_status": result.get("grounding_status"),
         "citations": result.get("citations") or [],
         "evaluations": {
@@ -61,6 +68,8 @@ class HealthResponse(BaseModel):
     tavily_configured: bool
     model: str
     supported_format_count: int
+    hybrid_search_enabled: bool = HYBRID_SEARCH_ENABLED
+    reranker_provider: str = RERANKER_PROVIDER
 
 
 class FormatsResponse(BaseModel):
@@ -97,6 +106,7 @@ class EvaluationSummary(BaseModel):
 class QueryResponse(BaseModel):
     answer: str
     search_method: str
+    retrieval_mode: Optional[str] = None
     grounding_status: Optional[str] = None
     citations: List[Dict[str, Any]] = Field(default_factory=list)
     evaluations: EvaluationSummary
@@ -160,6 +170,8 @@ def create_app(
             tavily_configured=bool(os.getenv("TAVILY_API_KEY")),
             model=get_active_model_name(provider),
             supported_format_count=len(SUPPORTED_EXTENSIONS),
+            hybrid_search_enabled=HYBRID_SEARCH_ENABLED,
+            reranker_provider=RERANKER_PROVIDER,
         )
 
     @app.get("/formats", response_model=FormatsResponse)
@@ -236,6 +248,7 @@ def create_app(
                             {
                                 "node": event.get("node"),
                                 "search_method": event.get("search_method"),
+                                "retrieval_mode": event.get("retrieval_mode"),
                                 "grounding_status": event.get("grounding_status"),
                                 "generation_attempts": event.get("generation_attempts", 0),
                                 "web_search_attempts": event.get("web_search_attempts", 0),

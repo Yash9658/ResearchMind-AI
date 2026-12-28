@@ -18,12 +18,26 @@ ABSTENTION_PHRASES = (
     "could not find",
     "cannot find",
     "not mentioned",
+    "no mention",
+    "does not mention",
+    "doesn't mention",
+    "do not mention",
+    "don't mention",
     "not specified",
     "not provided",
     "not included",
+    "not referenced",
+    "does not reference",
+    "do not reference",
+    "not covered",
+    "not described",
     "does not contain",
     "doesn't contain",
     "no information",
+    "no record of",
+    "nothing in the",
+    "cannot verify",
+    "not supported by the",
     "insufficient",
     "not available in the",
     "don't have enough",
@@ -129,17 +143,35 @@ def run_vanilla_baseline(question: str, retriever: Any, generate_chain: Any) -> 
     }
 
 
-def format_markdown_table(vanilla: Dict[str, Any], agentic: Dict[str, Any]) -> str:
+def format_markdown_table(
+    vanilla: Dict[str, Any],
+    agentic: Dict[str, Any],
+    hybrid_vanilla: Optional[Dict[str, Any]] = None,
+) -> str:
+    if hybrid_vanilla is None:
+        lines = [
+            "| Metric | Vanilla RAG | Agentic LangGraph RAG |",
+            "|---|---:|---:|",
+            f"| Questions evaluated | {vanilla['total']} | {agentic['total']} |",
+            f"| Mean keyword recall | {vanilla['mean_keyword_recall']:.2%} | {agentic['mean_keyword_recall']:.2%} |",
+            f"| Expected route accuracy | {vanilla['route_accuracy']:.2%} | {agentic['route_accuracy']:.2%} |",
+            f"| Grounding pass rate | N/A (no verifier) | {agentic['grounding_pass_rate']:.2%} |",
+            f"| Unanswerable trap abstention | {vanilla['trap_abstention_rate']:.2%} | {agentic['trap_abstention_rate']:.2%} |",
+            f"| p50 latency (ms) | {vanilla['p50_latency_ms']:.1f} | {agentic['p50_latency_ms']:.1f} |",
+            f"| p95 latency (ms) | {vanilla['p95_latency_ms']:.1f} | {agentic['p95_latency_ms']:.1f} |",
+        ]
+        return "\n".join(lines)
+
     lines = [
-        "| Metric | Vanilla RAG | Agentic LangGraph RAG |",
-        "|---|---:|---:|",
-        f"| Questions evaluated | {vanilla['total']} | {agentic['total']} |",
-        f"| Mean keyword recall | {vanilla['mean_keyword_recall']:.2%} | {agentic['mean_keyword_recall']:.2%} |",
-        f"| Expected route accuracy | {vanilla['route_accuracy']:.2%} | {agentic['route_accuracy']:.2%} |",
-        f"| Grounding pass rate | N/A (no verifier) | {agentic['grounding_pass_rate']:.2%} |",
-        f"| Unanswerable trap abstention | {vanilla['trap_abstention_rate']:.2%} | {agentic['trap_abstention_rate']:.2%} |",
-        f"| p50 latency (ms) | {vanilla['p50_latency_ms']:.1f} | {agentic['p50_latency_ms']:.1f} |",
-        f"| p95 latency (ms) | {vanilla['p95_latency_ms']:.1f} | {agentic['p95_latency_ms']:.1f} |",
+        "| Metric | Dense Vanilla RAG | Hybrid RRF Vanilla RAG | Agentic Hybrid LangGraph RAG |",
+        "|---|---:|---:|---:|",
+        f"| Questions evaluated | {vanilla['total']} | {hybrid_vanilla['total']} | {agentic['total']} |",
+        f"| Mean keyword recall | {vanilla['mean_keyword_recall']:.2%} | {hybrid_vanilla['mean_keyword_recall']:.2%} | {agentic['mean_keyword_recall']:.2%} |",
+        f"| Expected route accuracy | {vanilla['route_accuracy']:.2%} | {hybrid_vanilla['route_accuracy']:.2%} | {agentic['route_accuracy']:.2%} |",
+        f"| Grounding pass rate | N/A (no verifier) | N/A (no verifier) | {agentic['grounding_pass_rate']:.2%} |",
+        f"| Unanswerable trap abstention | {vanilla['trap_abstention_rate']:.2%} | {hybrid_vanilla['trap_abstention_rate']:.2%} | {agentic['trap_abstention_rate']:.2%} |",
+        f"| p50 latency (ms) | {vanilla['p50_latency_ms']:.1f} | {hybrid_vanilla['p50_latency_ms']:.1f} | {agentic['p50_latency_ms']:.1f} |",
+        f"| p95 latency (ms) | {vanilla['p95_latency_ms']:.1f} | {hybrid_vanilla['p95_latency_ms']:.1f} | {agentic['p95_latency_ms']:.1f} |",
     ]
     return "\n".join(lines)
 
@@ -177,11 +209,13 @@ def main() -> int:
         ingest_res = service.ingest_file_path(args.doc)
         print(f"Indexed {ingest_res.chunks_added} chunk(s) from {ingest_res.filename}")
 
-        retriever = service.get_retriever()
+        dense_retriever = service.get_dense_retriever()
+        hybrid_retriever = service.get_retriever(hybrid=True)
         generate_chain = get_generate_chain()
-        pipeline = RAGPipeline(retriever=retriever, generate_chain=generate_chain)
+        pipeline = RAGPipeline(retriever=hybrid_retriever, generate_chain=generate_chain)
 
         vanilla_records: List[Dict[str, Any]] = []
+        hybrid_vanilla_records: List[Dict[str, Any]] = []
         agentic_records: List[Dict[str, Any]] = []
 
         for idx, item in enumerate(dataset, start=1):
@@ -192,7 +226,7 @@ def main() -> int:
 
             print(f"[{idx}/{len(dataset)}] {item['id']} ({item['category']})")
 
-            v_res = run_vanilla_baseline(question, retriever, generate_chain)
+            v_res = run_vanilla_baseline(question, dense_retriever, generate_chain)
             vanilla_records.append(
                 {
                     "id": item["id"],
@@ -200,12 +234,31 @@ def main() -> int:
                     "question": question,
                     "answer": v_res["answer"],
                     "search_method": v_res["search_method"],
+                    "retrieval_mode": "dense",
                     "grounding_status": None,
                     "keyword_recall": score_keywords(v_res["answer"], expected_keywords),
                     "route_correct": _route_matches(expected_route, v_res["search_method"], expect_abstention),
                     "expect_abstention": expect_abstention,
                     "abstained": detect_abstention(v_res["answer"]),
                     "latency_ms": round(v_res["latency_ms"], 2),
+                }
+            )
+
+            h_res = run_vanilla_baseline(question, hybrid_retriever, generate_chain)
+            hybrid_vanilla_records.append(
+                {
+                    "id": item["id"],
+                    "category": item["category"],
+                    "question": question,
+                    "answer": h_res["answer"],
+                    "search_method": h_res["search_method"],
+                    "retrieval_mode": getattr(hybrid_retriever, "retrieval_mode", "hybrid_rrf"),
+                    "grounding_status": None,
+                    "keyword_recall": score_keywords(h_res["answer"], expected_keywords),
+                    "route_correct": _route_matches(expected_route, h_res["search_method"], expect_abstention),
+                    "expect_abstention": expect_abstention,
+                    "abstained": detect_abstention(h_res["answer"]),
+                    "latency_ms": round(h_res["latency_ms"], 2),
                 }
             )
 
@@ -221,6 +274,7 @@ def main() -> int:
                     "question": question,
                     "answer": a_answer,
                     "search_method": a_method,
+                    "retrieval_mode": a_state.get("retrieval_mode"),
                     "grounding_status": a_state.get("grounding_status"),
                     "generation_attempts": a_state.get("generation_attempts", 0),
                     "web_search_attempts": a_state.get("web_search_attempts", 0),
@@ -233,22 +287,26 @@ def main() -> int:
             )
 
     vanilla_summary = compute_eval_summary(vanilla_records)
+    hybrid_vanilla_summary = compute_eval_summary(hybrid_vanilla_records)
     agentic_summary = compute_eval_summary(agentic_records)
 
     payload = {
         "dataset": args.dataset,
         "corpus": args.doc,
+        "retrieval_mode": getattr(hybrid_retriever, "retrieval_mode", "hybrid_rrf"),
         "tavily_configured": bool(os.getenv("TAVILY_API_KEY")),
         "vanilla_summary": vanilla_summary,
+        "hybrid_vanilla_summary": hybrid_vanilla_summary,
         "agentic_summary": agentic_summary,
         "vanilla_records": vanilla_records,
+        "hybrid_vanilla_records": hybrid_vanilla_records,
         "agentic_records": agentic_records,
     }
     output_path = Path(args.output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
 
-    print("\n" + format_markdown_table(vanilla_summary, agentic_summary))
+    print("\n" + format_markdown_table(vanilla_summary, agentic_summary, hybrid_vanilla_summary))
     print(f"\nSaved full evaluation results to {output_path}")
     return 0
 

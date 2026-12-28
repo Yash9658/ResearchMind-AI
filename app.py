@@ -82,7 +82,18 @@ def handle_question_processing(question):
             
             # Create summary table
             summary_data = []
-            
+
+            retrieval_mode = result.get('retrieval_mode')
+            if retrieval_mode:
+                mode_labels = {
+                    'hybrid_rrf': 'Hybrid (BM25 + Vector RRF)',
+                    'hybrid_rrf+flashrank': 'Hybrid (BM25 + Vector RRF + FlashRank)',
+                    'hybrid_rrf+cross_encoder': 'Hybrid (BM25 + Vector RRF + Cross-Encoder)',
+                    'dense': 'Dense Vector',
+                    'none': 'None (No Indexed Docs)',
+                }
+                summary_data.append(["🔎 Retrieval Mode", mode_labels.get(retrieval_mode, retrieval_mode)])
+
             # Document Evaluations Summary
             if 'document_evaluations' in result and result['document_evaluations']:
                 evaluations = result['document_evaluations']

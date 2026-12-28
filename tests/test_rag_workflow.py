@@ -160,6 +160,53 @@ def test_empty_context_abstains_cleanly():
     assert result["citations"] == []
 
 
+def test_partial_relevance_stays_on_documents_route_without_web_call():
+    """Dropping one irrelevant chunk must NOT trigger eager Tavily web fallback."""
+    pipeline = RAGPipeline(
+        retriever=FakeRetriever([_doc("Relevant chunk about chunk size 1000."), _doc("Off-topic chunk.", chunk_id=1)]),
+        evaluate_chain=FakeChain(
+            lambda p, n: SimpleNamespace(score="yes") if "1000" in p["document"] else SimpleNamespace(score="no")
+        ),
+        web_search_fn=lambda q, k: (_ for _ in ()).throw(AssertionError("web search should not run")),
+    )
+    state = {
+        "question": "What is the chunk size?",
+        "documents": [_doc("Relevant chunk about chunk size 1000."), _doc("Off-topic chunk.", chunk_id=1)],
+        "online_search": False,
+        "web_search_attempts": 0,
+    }
+    update = pipeline._evaluate(state)
+    assert len(update["documents"]) == 1
+    assert update["online_search"] is False
+    assert update["search_method"] == "documents"
+    assert pipeline._route_after_grading({**state, **update}) == "generate_answer"
+
+
+def test_partial_relevance_escalates_to_hybrid_only_if_verify_finds_not_addressed():
+    pytest.importorskip("langgraph")
+    web_calls = []
+    q_scores = [False, True]
+    pipeline = RAGPipeline(
+        retriever=FakeRetriever([_doc("Relevant header.", chunk_id=0), _doc("Off-topic chunk.", chunk_id=1)]),
+        evaluate_chain=FakeChain(
+            lambda p, n: SimpleNamespace(score="yes") if "header" in p["document"] else SimpleNamespace(score="no")
+        ),
+        generate_chain=FakeChain(lambda p, n: f"Draft {n}"),
+        doc_relevance_chain=FakeChain(lambda p, n: SimpleNamespace(binary_score=True)),
+        question_relevance_chain=FakeChain(lambda p, n: SimpleNamespace(binary_score=q_scores[n - 1])),
+        web_search_fn=lambda q, k: (
+            web_calls.append(q)
+            or [_doc("Web answer.", source="https://example.com", source_type="web", url="https://example.com")]
+        ),
+    )
+    result = pipeline.process_question("Question needing web supplementation")
+
+    assert result["search_method"] == "hybrid"
+    assert result["web_search_attempts"] == 1
+    assert result["grounding_status"] == "grounded"
+    assert len(web_calls) == 1
+
+
 def test_stream_question_emits_node_events_then_final():
     pytest.importorskip("langgraph")
     pipeline = RAGPipeline(
@@ -173,5 +220,6 @@ def test_stream_question_emits_node_events_then_final():
     events = list(pipeline.stream_question("How does FastAPI stream?"))
     node_events = [e for e in events if e["event"] == "node"]
     assert [e["node"] for e in node_events] == ["retrieve", "grade_documents", "generate_answer", "verify_answer"]
+    assert all("retrieval_mode" in e for e in node_events)
     assert events[-1]["event"] == "final"
     assert events[-1]["result"]["grounding_status"] == "grounded"
