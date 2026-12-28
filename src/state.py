@@ -10,6 +10,7 @@ class GraphState(TypedDict, total=False):
     online_search: bool
     documents: List[Any]
     search_method: Optional[str]  # "documents" | "online" | "hybrid"
+    retrieval_mode: Optional[str]  # "dense" | "hybrid_rrf" | "hybrid_rrf+flashrank" | "hybrid_rrf+cross_encoder"
     document_evaluations: List[Dict[str, Any]]
     document_relevance_score: Optional[Any]
     question_relevance_score: Optional[Any]

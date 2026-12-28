@@ -11,8 +11,16 @@ from src.config import (
     CHROMA_PERSIST_DIR,
     CHUNK_OVERLAP,
     CHUNK_SIZE,
+    HYBRID_BM25_WEIGHT,
+    HYBRID_CANDIDATE_K,
+    HYBRID_SEARCH_ENABLED,
+    HYBRID_VECTOR_WEIGHT,
+    RERANKER_MODEL,
+    RERANKER_PROVIDER,
     RETRIEVAL_TOP_K,
+    RRF_K,
 )
+from src.hybrid_retriever import HybridRetriever
 from src.multimodal_loader import MultiFormatDocumentLoader, compute_sha256, sanitize_filename
 
 logger = logging.getLogger(__name__)
@@ -91,9 +99,58 @@ class IngestionService:
             )
         return self._vector_store
 
-    def get_retriever(self, k: Optional[int] = None):
+    def get_dense_retriever(self, k: Optional[int] = None):
         store = self.get_vector_store()
         return store.as_retriever(search_kwargs={"k": k or self.top_k})
+
+    def list_documents(self) -> List[Any]:
+        """Return all indexed chunks from the vector store for BM25 hybrid indexing."""
+        if self._vector_store is None and not os.path.exists(self.persist_dir):
+            return []
+        try:
+            store = self.get_vector_store()
+            payload = store.get(include=["documents", "metadatas"]) or {}
+            texts = payload.get("documents") or []
+            metadatas = payload.get("metadatas") or [{} for _ in texts]
+            try:
+                from langchain_core.documents import Document
+
+                return [
+                    Document(page_content=text, metadata=dict(meta or {}))
+                    for text, meta in zip(texts, metadatas)
+                    if text is not None
+                ]
+            except ImportError:
+                from types import SimpleNamespace
+
+                return [
+                    SimpleNamespace(page_content=text, metadata=dict(meta or {}))
+                    for text, meta in zip(texts, metadatas)
+                    if text is not None
+                ]
+        except Exception as exc:
+            logger.warning("Unable to load indexed documents for BM25: %s", exc)
+            return []
+
+    def get_retriever(self, k: Optional[int] = None, hybrid: Optional[bool] = None):
+        top_k = k or self.top_k
+        use_hybrid = HYBRID_SEARCH_ENABLED if hybrid is None else bool(hybrid)
+        if not use_hybrid:
+            return self.get_dense_retriever(k=top_k)
+
+        candidate_k = max(HYBRID_CANDIDATE_K, top_k)
+        dense_retriever = self.get_dense_retriever(k=candidate_k)
+        return HybridRetriever(
+            dense_retriever=dense_retriever,
+            documents_provider=self.list_documents,
+            top_k=top_k,
+            candidate_k=candidate_k,
+            vector_weight=HYBRID_VECTOR_WEIGHT,
+            bm25_weight=HYBRID_BM25_WEIGHT,
+            rrf_k=RRF_K,
+            reranker_provider=RERANKER_PROVIDER,
+            reranker_model=RERANKER_MODEL,
+        )
 
     def count_chunks(self) -> int:
         if self._vector_store is None and not os.path.exists(self.persist_dir):

@@ -58,7 +58,9 @@ flowchart LR
 
 ## Key Engineering Highlights
 
-- **Decoupled core (`rag_workflow.py`, `document_processor.py`):** `RAGPipeline` and `IngestionService` have zero Streamlit dependency, allowing reuse across FastAPI, Streamlit, the evaluation CLI, and Pytest with injected fakes.
+- **Decoupled core (`rag_workflow.py`, `document_processor.py`, `hybrid_retriever.py`):** `RAGPipeline`, `IngestionService`, and `HybridRetriever` have zero Streamlit dependency, allowing reuse across FastAPI, Streamlit, the evaluation CLI, and Pytest with injected fakes.
+- **Lean hybrid retrieval (zero-PyTorch default):** Combines ChromaDB dense vector search with a pure-Python Okapi BM25 index (`BM25Index`, preserving technical IDs like `SHA-256` and `gpt-4o-mini`) fused via weighted Reciprocal Rank Fusion (`HYBRID_VECTOR_WEIGHT=0.7`, `HYBRID_BM25_WEIGHT=0.3`, `RRF_K=60`). Optionally activates `flashrank` (ONNX) or `sentence-transformers` (`CrossEncoder`) reranking when installed (`RERANKER_PROVIDER=auto|rrf|flashrank|cross_encoder|none`).
+- **Precision-first web fallback routing:** `grade_documents` drops irrelevant chunks without eagerly triggering Tavily just because one chunk missed; web search fires immediately only when *zero* relevant chunks remain, or later from `verify_answer` when the retained documents fail to answer the question (`hybrid` route).
 - **Bounded self-correction:** Enforces `MAX_GENERATION_RETRIES` (default `2`, i.e. 1 initial draft + 2 retries max) and `MAX_WEB_SEARCHES` (default `1`), eliminating infinite hallucination and web-search loops.
 - **Dedicated `verify_answer` node:** Grounding (`DocumentRelevance`) and question-coverage (`QuestionRelevance`) evaluations return directly from a LangGraph node rather than mutating state inside a conditional edge, ensuring scores persist in `GraphState`.
 - **Multi-provider free-tier LLM factory (`src/chains/llm.py`):** Supports **Google Gemini free tier** (`gemini-3.5-flash-lite` + `models/gemini-embedding-001`, no card required) and **OpenAI** (`gpt-4o-mini` + `text-embedding-3-small`) via `LLM_PROVIDER=auto|gemini|openai`, with lazy `@lru_cache` init so modules and CI tests run without any API key.
@@ -163,7 +165,7 @@ pytest -v
 
 ## Reproducible Evaluation Harness (`eval/`)
 
-`eval/run_eval.py` compares a single-shot **vanilla RAG** baseline (retrieve + generate only) against the **agentic LangGraph RAG** pipeline over a curated 30-question golden dataset (`eval/golden_dataset.json`) built from `eval/sample_docs/architecture_notes.md`:
+`eval/run_eval.py` runs a 3-way ablation comparing **Dense Vanilla RAG** vs. **Hybrid RRF Vanilla RAG** vs. **Agentic Hybrid LangGraph RAG** over a curated 30-question golden dataset (`eval/golden_dataset.json`) built from `eval/sample_docs/architecture_notes.md`:
 
 - `in_doc_factual` (14) — single-fact lookups
 - `multi_section_synthesis` (6) — cross-section questions
@@ -182,7 +184,7 @@ python eval/run_eval.py
 
 Results are written locally to `eval/results.json` (gitignored) and printed as a Markdown table.
 
-### Verified Live Benchmark (`gemini-3.5-flash-lite`, `30 / 30` questions)
+### Pre-Fix Baseline Benchmark (`gemini-3.5-flash-lite`, `30 / 30` questions)
 
 | Metric | Vanilla RAG | Agentic LangGraph RAG |
 | --- | ---: | ---: |
@@ -194,10 +196,15 @@ Results are written locally to `eval/results.json` (gitignored) and printed as a
 | `p50` latency (ms) | `1,355.5` | `10,821.7` |
 | `p95` latency (ms) | `5,981.0` | `27,848.2` |
 
-**Key Diagnostic Findings:**
+> **What changed after this baseline run (re-run `python eval/run_eval.py` with your API key to measure updated numbers):**
+> - **Fixed over-eager hybrid routing:** `grade_documents` no longer triggers Tavily web search when only *one* chunk is irrelevant (previously caused `17/20` in-doc questions to hit `hybrid` search and `~8×` `p50` latency overhead).
+> - **Added hybrid BM25 + dense vector RRF retrieval** (with optional `flashrank` / `cross_encoder` reranker) and 3-way ablation output (`Dense` vs. `Hybrid RRF` vs. `Agentic Hybrid`).
+> - **Tightened grounding/abstention prompts & scorer:** Expanded `ABSTENTION_PHRASES` (e.g., `"no mention"`, `"does not mention"`) and instructed the generator not to borrow facts from unrelated similarly-named web projects.
+
+**Historical Diagnostic Findings (from the pre-fix run):**
 - **Web fallback accuracy (`q21–q25`):** `5/5` routed to `online` with cited sources (vs. `0/5` in Vanilla RAG).
-- **Over-eager hybrid routing (`q01–q20`):** `17/20` in-doc questions triggered `hybrid` web search because the tiny 2-chunk corpus always returned both chunks and flagging *either* chunk irrelevant enabled fallback — explaining the `32%` route accuracy and `~8×` `p50` latency overhead.
-- **Anti-hallucination nuance (`q26–q30`):** Every trap answer refused to invent features for this repo, though phrasing like `"no mention"` missed the substring matcher (and web fallback briefly surfaced unrelated projects sharing the `"ResearchMind"` name on `q27`/`q29`).
+- **Over-eager hybrid routing (`q01–q20`):** `17/20` in-doc questions triggered `hybrid` web search because flagging *either* chunk irrelevant enabled fallback — fixed in `_evaluate()`.
+- **Anti-hallucination nuance (`q26–q30`):** Every trap answer refused to invent features for this repo, though phrasing like `"no mention"` missed the substring matcher (and web fallback briefly surfaced unrelated projects sharing the `"ResearchMind"` name on `q27`/`q29`) — fixed in `eval/run_eval.py`, `evaluate.py`, and `generate_answer.py`.
 - **API truncation:** One response per system (`q19` Vanilla, `q17` Agentic) returned a truncated output during the live free-tier run.
 
 ---
@@ -224,6 +231,7 @@ ResearchMind-AI/
 │   ├── config.py              # Env-configurable settings & guardrails
 │   ├── state.py               # LangGraph GraphState TypedDict
 │   ├── rag_workflow.py        # Bounded RAGPipeline + Streamlit wrapper
+│   ├── hybrid_retriever.py    # Pure-Python BM25 + dense vector RRF + optional reranker
 │   ├── document_processor.py  # IngestionService (SHA-256 dedup, ChromaDB) + wrapper
 │   ├── multimodal_loader.py   # 15-format loader, openpyxl .xlsx reader, sanitization
 │   ├── document_loader.py     # Streamlit upload adapter delegating to load_bytes()

@@ -10,7 +10,8 @@ GUIDELINES:
 1. Base every factual claim on the provided context documents; do not fabricate details.
 2. Start with a direct, concise answer followed by supporting specifics from the context.
 3. Attribute information clearly (e.g., referencing the source filename or web search result).
-4. If the context does not contain enough information, state clearly what is missing."""
+4. Never borrow facts from unrelated or similarly-named external projects or entities when answering about the uploaded document.
+5. If the context does not contain enough information, state explicitly: "I could not find this detail in the provided context" and note what is missing."""
 
 HUMAN_PROMPT = """CONTEXT DOCUMENTS:
 {context}

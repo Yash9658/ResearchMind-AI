@@ -26,15 +26,34 @@ class FakeVectorStore:
 
     def get(self, where=None, limit=None, include=None):
         matches = []
+        matched_docs = []
         for idx, doc in enumerate(self.docs):
             if where:
                 if all(doc.metadata.get(k) == v for k, v in where.items()):
                     matches.append(str(idx))
+                    matched_docs.append(doc)
             else:
                 matches.append(str(idx))
+                matched_docs.append(doc)
         if limit is not None:
             matches = matches[:limit]
-        return {"ids": matches}
+            matched_docs = matched_docs[:limit]
+        result = {"ids": matches}
+        if include and "documents" in include:
+            result["documents"] = [d.page_content for d in matched_docs]
+        if include and "metadatas" in include:
+            result["metadatas"] = [dict(d.metadata) for d in matched_docs]
+        return result
+
+    def as_retriever(self, search_kwargs=None):
+        k = (search_kwargs or {}).get("k", 4)
+        store = self
+
+        class _Dense:
+            def invoke(self, query):
+                return store.docs[:k]
+
+        return _Dense()
 
     def delete_collection(self) -> None:
         self.deleted_collection = True
@@ -124,3 +143,22 @@ def test_clear_deletes_collection_and_contents_keeping_mount_dir(tmp_path):
     assert store.deleted_collection
     assert persist_dir.is_dir()
     assert list(persist_dir.iterdir()) == []
+
+
+def test_get_retriever_returns_hybrid_or_dense_mode(tmp_path):
+    store = FakeVectorStore()
+    service = IngestionService(
+        loader=FakeLoader(),
+        persist_dir=str(tmp_path / "chroma"),
+        vector_store=store,
+        splitter_fn=fake_splitter,
+    )
+    service.ingest_bytes(b"Alpha overview\n---\nExact identifier SHA-256 note", "spec.md")
+
+    hybrid = service.get_retriever(k=2, hybrid=True)
+    assert hybrid.retrieval_mode.startswith("hybrid_rrf")
+    hits = hybrid.invoke("SHA-256")
+    assert any("SHA-256" in d.page_content for d in hits)
+
+    dense = service.get_retriever(k=2, hybrid=False)
+    assert not hasattr(dense, "retrieval_mode")

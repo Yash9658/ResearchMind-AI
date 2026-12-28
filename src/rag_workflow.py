@@ -191,6 +191,7 @@ class RAGPipeline:
             "online_search": False,
             "documents": [],
             "search_method": "documents",
+            "retrieval_mode": getattr(self.retriever, "retrieval_mode", "dense") if self.retriever is not None else "none",
             "document_evaluations": [],
             "document_relevance_score": None,
             "question_relevance_score": None,
@@ -222,6 +223,7 @@ class RAGPipeline:
                     "event": "node",
                     "node": node_name,
                     "search_method": merged.get("search_method"),
+                    "retrieval_mode": merged.get("retrieval_mode"),
                     "grounding_status": merged.get("grounding_status"),
                     "generation_attempts": merged.get("generation_attempts", 0),
                     "web_search_attempts": merged.get("web_search_attempts", 0),
@@ -232,13 +234,20 @@ class RAGPipeline:
     def _retrieve(self, state: GraphState) -> Dict[str, Any]:
         question = state["question"]
         if self.retriever is None:
-            return {"documents": [], "online_search": True, "search_method": "online"}
+            return {
+                "documents": [],
+                "online_search": True,
+                "search_method": "online",
+                "retrieval_mode": "none",
+            }
 
+        retrieval_mode = getattr(self.retriever, "retrieval_mode", "dense")
         try:
             documents = self.retriever.invoke(question)
             return {
                 "documents": list(documents or []),
                 "online_search": len(documents or []) == 0,
+                "retrieval_mode": retrieval_mode,
             }
         except Exception as exc:
             logger.warning("Document retrieval failed; falling back to web search: %s", exc)
@@ -246,13 +255,13 @@ class RAGPipeline:
                 "documents": [],
                 "online_search": True,
                 "search_method": "online",
+                "retrieval_mode": retrieval_mode,
                 "error": f"retrieval_failed: {exc}",
             }
 
     def _evaluate(self, state: GraphState) -> Dict[str, Any]:
         question = state["question"]
         documents = state.get("documents") or []
-        online_search = bool(state.get("online_search", False))
 
         if not documents:
             return {
@@ -273,17 +282,15 @@ class RAGPipeline:
             score = str(getattr(response, "score", "")).strip().lower()
             if score == "yes":
                 filtered_docs.append(doc)
-            else:
-                online_search = True
 
-        # If every retrieved chunk was irrelevant, definitely fall back online.
-        if not filtered_docs:
-            online_search = True
-
-        search_method = "hybrid" if (filtered_docs and online_search) else ("online" if online_search else "documents")
+        # Only trigger immediate web fallback when NO retrieved chunk is relevant.
+        # Partial matches proceed to generate_answer; verify_answer still escalates
+        # to hybrid web search if the retained docs fail to answer the question.
+        needs_web = len(filtered_docs) == 0
+        search_method = "online" if needs_web else "documents"
         return {
             "documents": filtered_docs,
-            "online_search": online_search,
+            "online_search": needs_web,
             "search_method": search_method,
             "document_evaluations": document_evaluations,
         }

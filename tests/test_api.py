@@ -139,6 +139,8 @@ def test_health_and_formats_endpoints():
     assert body["supported_format_count"] == 15
     assert body["llm_provider"] in {"gemini", "openai", "unconfigured"}
     assert "gemini_configured" in body
+    assert "hybrid_search_enabled" in body
+    assert "reranker_provider" in body
 
     formats = client.get("/formats")
     assert formats.status_code == 200
@@ -199,6 +201,7 @@ def test_query_validation_and_response_shape():
     assert ok.status_code == 200
     body = ok.json()
     assert body["search_method"] == "documents"
+    assert "retrieval_mode" in body
     assert body["grounding_status"] == "grounded"
     assert body["generation_attempts"] == 1
     assert body["evaluations"]["document_relevance_score"]["binary_score"] is True
