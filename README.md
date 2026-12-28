@@ -179,33 +179,55 @@ No synthetic or unverified scores are checked into this repo. To generate live b
 ```bash
 export GOOGLE_API_KEY=...   # free tier from Google AI Studio (or OPENAI_API_KEY)
 export TAVILY_API_KEY=...   # optional, free tier enables web_fallback questions
-python eval/run_eval.py
+python eval/run_eval.py --delay 25   # --delay avoids Gemini free-tier 15 RPM limits
 ```
 
 Results are written locally to `eval/results.json` (gitignored) and printed as a Markdown table.
 
-### Pre-Fix Baseline Benchmark (`gemini-3.5-flash-lite`, `30 / 30` questions)
+### Verified Post-Fix Benchmark (`gemini-3.5-flash-lite` + `hybrid_rrf+flashrank`, `30 / 30` questions)
+
+Run on Python 3.12 with `flashrank` (`ms-marco-TinyBERT-L-2-v2`, 3.26 MB ONNX, zero PyTorch), Tavily enabled, and `--delay 25`:
+
+| Metric | Dense Vanilla RAG | Hybrid RRF+FlashRank Vanilla RAG | Agentic Hybrid+FlashRank LangGraph RAG |
+| --- | ---: | ---: | ---: |
+| Questions evaluated | `30` | `30` | `30` |
+| **Mean keyword recall** | `78.00%` | `70.00%` | **`92.67%` (`+14.67 pp` vs. Dense)** |
+| **Expected route accuracy** | `80.00%` *(always `"documents"`)* | `80.00%` *(always `"documents"`)* | **`100.00%`** |
+| **Grounding pass rate** | N/A *(no verifier)* | N/A *(no verifier)* | **`100.00%`** |
+| **Unanswerable trap abstention** | `100.00%` | `100.00%` | **`100.00%`** |
+| `p50` latency (ms) | `1,502.1` | `1,697.7` | **`8,886.1`** |
+| `p95` latency (ms) | `3,221.6` | `3,158.2` | **`14,589.3`** |
+
+**Before vs. After Fix (Agentic LangGraph Pipeline, `30 / 30` questions):**
+
+| Metric | Pre-Fix Agentic Baseline | Post-Fix Agentic (`hybrid_rrf+flashrank`) | Change |
+| --- | ---: | ---: | ---: |
+| **Mean keyword recall** | `88.67%` | **`92.67%`** | **`+4.00 pp`** |
+| **Expected route accuracy** | `32.00%` | **`100.00%`** | **`+68.00 pp`** |
+| **Grounding pass rate** | `90.00%` | **`100.00%`** | **`+10.00 pp`** |
+| **Unanswerable trap abstention** | `60.00%` | **`100.00%`** | **`+40.00 pp`** |
+| **`p50` latency (ms)** | `10,821.7` | **`8,886.1`** | **`-17.9%`** |
+| **`p95` latency (ms)** | `27,848.2` | **`14,589.3`** | **`-47.6%`** |
+
+**Diagnostic Notes (Transparent Scope):**
+- **Routing fix confirmed:** Eliminating eager fallback on partial chunk misses moved route accuracy from **`32.00%` → `100.00%`** and cut `p95` latency nearly in half (**`27.8 s` → `14.6 s`**).
+- **2-chunk corpus caveat:** `eval/sample_docs/architecture_notes.md` splits into only **2 chunks** while `RETRIEVAL_TOP_K=4`, so both Dense and Hybrid RRF+FlashRank retrieved all 2 chunks (in different order). The `70.00%` vs. `78.00%` Vanilla gap reflects reranked ordering and single-shot LLM variance rather than missing retrieval; benchmarking on a larger multi-document corpus (10+ chunks) is needed to isolate BM25 vs. dense recall gains.
+- **Abstention uplift:** Trap abstention reached **`100.00%`** across all three systems due to both the tightened generator prompt and the expanded `ABSTENTION_PHRASES` matcher (`"no mention"`, `"do not mention"`, etc.).
+
+<details>
+<summary>Pre-Fix Baseline Benchmark (Historical Reference, <code>gemini-3.5-flash-lite</code>)</summary>
 
 | Metric | Vanilla RAG | Agentic LangGraph RAG |
 | --- | ---: | ---: |
 | Questions evaluated | `30` | `30` |
-| **Mean keyword recall** | `77.00%` | **`88.67%` (`+11.67 pp`)** |
-| **Grounding pass rate** | N/A *(no verifier)* | **`90.00%`** |
-| **Unanswerable trap abstention** | `20.00%` | **`60.00%` (`3×`)** |
+| Mean keyword recall | `77.00%` | `88.67%` |
+| Grounding pass rate | N/A *(no verifier)* | `90.00%` |
+| Unanswerable trap abstention | `20.00%` | `60.00%` |
 | Expected route accuracy | `80.00%` *(always `"documents"`)* | `32.00%` |
 | `p50` latency (ms) | `1,355.5` | `10,821.7` |
 | `p95` latency (ms) | `5,981.0` | `27,848.2` |
 
-> **What changed after this baseline run (re-run `python eval/run_eval.py` with your API key to measure updated numbers):**
-> - **Fixed over-eager hybrid routing:** `grade_documents` no longer triggers Tavily web search when only *one* chunk is irrelevant (previously caused `17/20` in-doc questions to hit `hybrid` search and `~8×` `p50` latency overhead).
-> - **Added hybrid BM25 + dense vector RRF retrieval** (with optional `flashrank` / `cross_encoder` reranker) and 3-way ablation output (`Dense` vs. `Hybrid RRF` vs. `Agentic Hybrid`).
-> - **Tightened grounding/abstention prompts & scorer:** Expanded `ABSTENTION_PHRASES` (e.g., `"no mention"`, `"does not mention"`) and instructed the generator not to borrow facts from unrelated similarly-named web projects.
-
-**Historical Diagnostic Findings (from the pre-fix run):**
-- **Web fallback accuracy (`q21–q25`):** `5/5` routed to `online` with cited sources (vs. `0/5` in Vanilla RAG).
-- **Over-eager hybrid routing (`q01–q20`):** `17/20` in-doc questions triggered `hybrid` web search because flagging *either* chunk irrelevant enabled fallback — fixed in `_evaluate()`.
-- **Anti-hallucination nuance (`q26–q30`):** Every trap answer refused to invent features for this repo, though phrasing like `"no mention"` missed the substring matcher (and web fallback briefly surfaced unrelated projects sharing the `"ResearchMind"` name on `q27`/`q29`) — fixed in `eval/run_eval.py`, `evaluate.py`, and `generate_answer.py`.
-- **API truncation:** One response per system (`q19` Vanilla, `q17` Agentic) returned a truncated output during the live free-tier run.
+</details>
 
 ---
 
@@ -241,7 +263,7 @@ ResearchMind-AI/
 ├── eval/
 │   ├── sample_docs/architecture_notes.md
 │   ├── golden_dataset.json    # 30 curated evaluation questions
-│   └── run_eval.py            # Vanilla vs. agentic benchmark runner
+│   └── run_eval.py            # 3-way ablation runner (Dense vs. Hybrid vs. Agentic) with 429 retry/backoff
 ├── tests/                     # Pytest suite (loader, ingestion, workflow, API, eval)
 ├── Dockerfile                 # Multi-target python:3.12-slim (ui + api stages)
 ├── docker-compose.yml         # Runs api (:8000) + ui (:8501) with separate Chroma volumes
