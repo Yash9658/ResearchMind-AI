@@ -128,6 +128,47 @@ def _route_matches(expected_route: str, actual_method: str, expect_abstention: b
     return actual_method == expected_route
 
 
+def _extract_retry_delay_seconds(exc: Exception, default: float = 35.0) -> float:
+    """Parse server-suggested retry delay from 429 / ResourceExhausted messages."""
+    text = str(exc)
+    match = re.search(r"retry in\s+(\d+(?:\.\d+)?)\s*s", text, re.IGNORECASE)
+    if match:
+        return min(120.0, max(1.0, float(match.group(1)) + 2.0))
+    match = re.search(r"seconds:\s*(\d+)", text, re.IGNORECASE)
+    if match:
+        return min(120.0, max(1.0, float(match.group(1)) + 2.0))
+    return default
+
+
+def _is_rate_limit_error(exc: Exception) -> bool:
+    text = f"{type(exc).__name__}: {exc}".lower()
+    return (
+        "resourceexhausted" in text
+        or "resource_exhausted" in text
+        or "rate limit" in text
+        or "rate-limit" in text
+        or "quota exceeded" in text
+        or "429" in text
+    )
+
+
+def call_with_rate_limit_retry(
+    fn,
+    max_retries: int = 6,
+    sleep_fn=time.sleep,
+):
+    """Execute a live LLM call, backing off on 429 / quota-per-minute errors."""
+    for attempt in range(max_retries + 1):
+        try:
+            return fn()
+        except Exception as exc:
+            if not _is_rate_limit_error(exc) or attempt >= max_retries:
+                raise
+            wait_s = _extract_retry_delay_seconds(exc, default=min(90.0, 20.0 * (attempt + 1)))
+            print(f"  [rate-limit 429] Waiting {wait_s:.1f}s before retry {attempt + 1}/{max_retries}...", flush=True)
+            sleep_fn(wait_s)
+
+
 def run_vanilla_baseline(question: str, retriever: Any, generate_chain: Any) -> Dict[str, Any]:
     """Single-shot retrieve + generate baseline (no graders, no retries, no web fallback)."""
     start = time.perf_counter()
@@ -182,6 +223,8 @@ def main() -> int:
     parser.add_argument("--doc", default=str(ROOT_DIR / "eval" / "sample_docs" / "architecture_notes.md"))
     parser.add_argument("--output", default=str(ROOT_DIR / "eval" / "results.json"))
     parser.add_argument("--limit", type=int, default=0, help="Evaluate only the first N questions (0 = all).")
+    parser.add_argument("--delay", type=float, default=0.0, help="Seconds to sleep between questions (helps avoid free-tier RPM limits).")
+    parser.add_argument("--max-retries", type=int, default=6, help="Max retries on 429 / ResourceExhausted errors.")
     args = parser.parse_args()
 
     from src.chains.llm import get_active_provider_or_none
@@ -224,9 +267,12 @@ def main() -> int:
             expected_route = item.get("expected_route", "documents")
             expect_abstention = bool(item.get("expect_abstention", False))
 
-            print(f"[{idx}/{len(dataset)}] {item['id']} ({item['category']})")
+            print(f"[{idx}/{len(dataset)}] {item['id']} ({item['category']})", flush=True)
 
-            v_res = run_vanilla_baseline(question, dense_retriever, generate_chain)
+            v_res = call_with_rate_limit_retry(
+                lambda: run_vanilla_baseline(question, dense_retriever, generate_chain),
+                max_retries=args.max_retries,
+            )
             vanilla_records.append(
                 {
                     "id": item["id"],
@@ -244,7 +290,10 @@ def main() -> int:
                 }
             )
 
-            h_res = run_vanilla_baseline(question, hybrid_retriever, generate_chain)
+            h_res = call_with_rate_limit_retry(
+                lambda: run_vanilla_baseline(question, hybrid_retriever, generate_chain),
+                max_retries=args.max_retries,
+            )
             hybrid_vanilla_records.append(
                 {
                     "id": item["id"],
@@ -262,9 +311,12 @@ def main() -> int:
                 }
             )
 
-            start = time.perf_counter()
-            a_state = pipeline.process_question(question)
-            a_latency = (time.perf_counter() - start) * 1000.0
+            def _run_agentic():
+                t0 = time.perf_counter()
+                res = pipeline.process_question(question)
+                return res, (time.perf_counter() - t0) * 1000.0
+
+            a_state, a_latency = call_with_rate_limit_retry(_run_agentic, max_retries=args.max_retries)
             a_answer = a_state.get("solution", "")
             a_method = a_state.get("search_method", "documents")
             agentic_records.append(
@@ -285,6 +337,9 @@ def main() -> int:
                     "latency_ms": round(a_latency, 2),
                 }
             )
+
+            if args.delay > 0 and idx < len(dataset):
+                time.sleep(args.delay)
 
     vanilla_summary = compute_eval_summary(vanilla_records)
     hybrid_vanilla_summary = compute_eval_summary(hybrid_vanilla_records)
